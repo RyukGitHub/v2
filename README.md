@@ -113,7 +113,14 @@ Optional fixed `month`, `year`, `cvv`. Same generator as `.cards`.
 
 ## Render
 
-`render.yaml` defines **dumps-v2-api** (Node, `node src/server.js`, `/health`) and **dumps-v2-bot** (worker, `python -m ubb`). Set `API_TOKEN` on the web service and Telegram secrets on the worker.
+`render.yaml` defines two **web** services (free plans often block *background workers*):
+
+| Service | Role |
+|---------|------|
+| **dumps-v2-api** | Node HTTP API (`node src/server.js`) |
+| **dumps-v2-bot** | Python: `python -m ubb` in background + Flask `/health` on `PORT` via `scripts/render-bot-start.sh` |
+
+Set `API_TOKEN` on the API service and `BOT_TOKEN`, `OWNER_ID`, `API_ID`, `API_HASH` on the bot service. If blueprint sync fails on the bot, create a **Web Service** manually (Python 3.12, start command `sh scripts/render-bot-start.sh`, health check `/health`).
 
 **Stack:** Node 22.x (no npm deps), Python 3.12 + `requirements.txt`. Do not commit real `config.yml` or sessions.
 

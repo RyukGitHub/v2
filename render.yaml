@@ -12,12 +12,14 @@ services:
       - key: API_TOKEN
         generateValue: true
 
-  - type: worker
+  # Background workers are not on all free plans — use a Python *web* service instead.
+  - type: web
     name: dumps-v2-bot
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: python -m ubb
+    startCommand: sh scripts/render-bot-start.sh
+    healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.8"
