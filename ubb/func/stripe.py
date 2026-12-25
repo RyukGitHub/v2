@@ -208,40 +208,12 @@ def _charge_user_message(charge_json: Any, charge_res) -> str:
     return charge_res.text[:500]
 
 
-def _legacy_generic_ccn_enabled(charge_url: str) -> bool:
-    """Bodhicitta's wp-full-stripe-old plugin maps every Stripe decline to a
-    generic ajax msg, so wrong-CVV (CCN) never surfaces as 'security code'."""
-    flag = os.getenv("STRIPE_LEGACY_CCN", "").strip().lower()
-    if flag in {"0", "false", "no"}:
-        return False
-    if flag in {"1", "true", "yes"}:
-        return True
-    return "bodhicitta-vihara.com" in charge_url
-
-
-def _legacy_generic_decline_message(message: str) -> bool:
-    lowered = (message or "").lower()
-    if "security code" in lowered:
-        return False
-    if "incorrect_number" in lowered or "invalid number" in lowered:
-        return False
-    if "expired" in lowered:
-        return False
-    if "insufficient" in lowered and "fund" in lowered:
-        return False
-    return "your card was declined" in lowered or (
-        "there was an error processing your payment" in lowered and "declined" in lowered
-    )
-
-
 def resolve_outcome(
     charge_text: str,
     *,
     cvc_check: str | None = None,
     token_error_code: str | None = None,
     token_decline_code: str | None = None,
-    charge_message: str | None = None,
-    legacy_generic_ccn: bool = False,
 ) -> str:
     lowered = charge_text.lower()
     if "true" in lowered or "payment successful" in lowered:
@@ -257,14 +229,6 @@ def resolve_outcome(
     if _embedded_ccn_codes(charge_text):
         return "ccn"
     if _charge_text_implies_ccn(charge_text):
-        return "ccn"
-    # wp-full-stripe-old: charge reached Stripe, token was valid, but ajax msg is
-    # always generic — treat as CCN unless Stripe already passed CVC on the token.
-    if (
-        legacy_generic_ccn
-        and cvc_check != "pass"
-        and _legacy_generic_decline_message(charge_message or charge_text)
-    ):
         return "ccn"
     if "declined" in lowered:
         return "declined"
@@ -465,14 +429,8 @@ async def check_card(
     if isinstance(charge_json, dict):
         classify_text = f"{classify_text}\n{charge_json}"
 
-    legacy_ccn = _legacy_generic_ccn_enabled(charge_url)
     return {
-        "outcome": resolve_outcome(
-            classify_text,
-            cvc_check=cvc_check,
-            charge_message=message,
-            legacy_generic_ccn=legacy_ccn,
-        ),
+        "outcome": resolve_outcome(classify_text, cvc_check=cvc_check),
         "message": message,
         "brand": card.get("brand"),
         "country": card.get("country"),

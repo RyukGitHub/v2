@@ -81,35 +81,13 @@ const CCN_TEXT_FRAGMENTS = [
   'verification code',
 ];
 
-function legacyGenericDeclineMessage(message) {
-  const lowered = String(message || '').toLowerCase();
-  if (lowered.includes('security code')) return false;
-  if (lowered.includes('incorrect_number') || lowered.includes('invalid number')) return false;
-  if (lowered.includes('expired')) return false;
-  if (lowered.includes('insufficient') && lowered.includes('fund')) return false;
-  return (
-    lowered.includes('your card was declined') ||
-    (lowered.includes('there was an error processing your payment') && lowered.includes('declined'))
-  );
-}
-
-export function resolveOutcome(
-  chargeText,
-  { cvcCheck = null, tokenErrorCode = null, chargeMessage = null, legacyGenericCcn = false } = {},
-) {
+export function resolveOutcome(chargeText, { cvcCheck = null, tokenErrorCode = null } = {}) {
   const text = String(chargeText).toLowerCase();
   if (text.includes('true') || text.includes('payment successful')) return 'live';
   if (text.includes('purchase') || text.includes('funds')) return 'valid';
   if (tokenErrorCode && CCN_ERROR_CODES.has(tokenErrorCode)) return 'ccn';
   if (cvcCheck === 'fail') return 'ccn';
   if (CCN_TEXT_FRAGMENTS.some(fragment => text.includes(fragment))) return 'ccn';
-  if (
-    legacyGenericCcn &&
-    cvcCheck !== 'pass' &&
-    legacyGenericDeclineMessage(chargeMessage ?? chargeText)
-  ) {
-    return 'ccn';
-  }
   if (text.includes('declined')) return 'declined';
   return 'declined';
 }
@@ -294,16 +272,8 @@ export async function stripeCheck(payload, env = process.env) {
     env,
   );
 
-  const legacyGenericCcn =
-    (env.STRIPE_LEGACY_CCN ?? '').trim().toLowerCase() !== '0' &&
-    gateway.chargeUrl.includes('bodhicitta-vihara.com');
-
   return {
-    outcome: resolveOutcome(chargeRes.text, {
-      cvcCheck,
-      chargeMessage: chargeRes.message,
-      legacyGenericCcn,
-    }),
+    outcome: resolveOutcome(chargeRes.text, { cvcCheck }),
     message: chargeRes.message,
     brand,
     country,

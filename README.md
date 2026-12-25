@@ -120,7 +120,6 @@ Optional fixed `month`, `year`, `cvv`. Same generator as `.gen`.
 | `PROXY_URL` / `STRIPE_PROXY_URL` | optional outbound proxy for the charge call (e.g. `http://user:pass@host:port`, `socks5://...`). Stripe API calls go direct since most residential proxies block `*.stripe.com` (403 after CONNECT). |
 | `STRIPE_PROXY_ALL` | set `1` to also route Stripe API calls through the proxy (only if your proxy allows Stripe) |
 | `STRIPE_TOKEN_VIA_PROXY` | set `1` to route fingerprint + token calls through the proxy (same sticky session as the charge). Use a proxy that allows `*.stripe.com` — IPRoyal blocks it by default. Helps CVC checks / CCN outcomes (Stripe tags `client_ip` on the token). |
-| `STRIPE_LEGACY_CCN` | **Bodhicitta default:** `on` for `bodhicitta-vihara.com` — `wp-full-stripe-old` always ajax-returns *“Your card was declined”* even for wrong CVV, so a valid token + that generic decline is classified as **CCN**. Set `0` to show raw **declined**. Token `cvc_check: pass` + decline stays **declined** (likely NSF, not CCN). |
 | `STRIPE_BODHI_PUBLISHABLE_KEY` | optional `gateway: bodhicitta` |
 | `STRIPE_BODHI_CHARGE_URL` | optional bodhicitta charge URL |
 

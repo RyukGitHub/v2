@@ -16,10 +16,7 @@ test('ccn from security code wording', () => {
   assert.equal(resolveOutcome("Your card's security code is incorrect."), 'ccn');
 });
 
-test('bodhi legacy generic decline is ccn', () => {
+test('generic decline stays declined', () => {
   const msg = 'There was an error processing your payment: Your card was declined.';
-  assert.equal(
-    resolveOutcome(msg, { cvcCheck: 'unchecked', chargeMessage: msg, legacyGenericCcn: true }),
-    'ccn',
-  );
+  assert.equal(resolveOutcome(msg, { cvcCheck: 'unchecked' }), 'declined');
 });
