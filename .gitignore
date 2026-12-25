@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+node_modules/
+coverage/
+.env
+.env.*
+*.log
+*.session*
+config.yml
+*.local.json

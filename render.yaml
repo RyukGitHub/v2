@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: dumps-v2-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --no-audit --no-fund
+    startCommand: node src/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.x"
+      - key: API_TOKEN
+        generateValue: true
+
+  - type: worker
+    name: dumps-v2-bot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m ubb
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: API_ID
+        sync: false
+      - key: API_HASH
+        sync: false
+      - key: TELEGRAM_MODE
+        value: bot
+      - key: BOT_TOKEN
+        sync: false
+      - key: OWNER_ID
+        sync: false
+      - key: DUMP_ID
+        sync: false
+      - key: STRING_SESSION
+        sync: false

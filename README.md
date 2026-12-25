@@ -1,0 +1,120 @@
+# dumps v2
+
+Headless merge of **dumps-main**, **ccchk-ub-main**, **stripechk-main**, and card-generation logic from **virtual-card-sorcery-main** (no UI).
+
+| Runtime | Purpose |
+|---------|---------|
+| **Node** (`npm start`, `src/cli.js`) | Bearer-auth HTTP API on `PORT` |
+| **Python** (`python -m ubb`) | Telegram commands (userbot **or** BotFather bot) |
+
+---
+
+## Setup
+
+### Node API
+
+```bash
+cd v2
+export API_TOKEN="$(openssl rand -base64 32)"   # 24–256 chars
+npm start
+```
+
+### CLI
+
+```bash
+node src/cli.js <cards|bin|stripe> -   # JSON on stdin or file path
+```
+
+### Telegram (BotFather bot — default)
+
+No personal session. Create a bot with [@BotFather](https://t.me/BotFather), then:
+
+```bash
+pip install -r requirements.txt
+export API_ID=...
+export API_HASH=...
+export BOT_TOKEN=...
+export OWNER_ID=...    # your numeric id, e.g. from @userinfobot
+# optional: export DUMP_ID=-100...   # group BIN auto-forward
+python -m ubb
+```
+
+Open a **DM** with your bot and send `.help`. Only **`OWNER_ID`** may run commands; others get **Unauthorized.**
+
+If `TELEGRAM_MODE` is unset, a **`BOT_TOKEN`** selects bot mode automatically (no `STRING_SESSION` needed).
+
+### Telegram (optional userbot)
+
+Uses your **personal account** — only when you set `STRING_SESSION` and `TELEGRAM_MODE=userbot` (or omit `BOT_TOKEN`).
+
+1. `python sessionmaker.py` once → `STRING_SESSION`
+2. `export TELEGRAM_MODE=userbot` plus `API_ID`, `API_HASH`, `STRING_SESSION`
+3. `python -m ubb`
+
+Commands **edit** your own messages (legacy behavior).
+
+---
+
+## Telegram commands
+
+| Command | Description |
+|---------|-------------|
+| `.alive` / `.help` | Status and command list |
+| `.st` | Stripe $1 check — inline `cc\|mm\|yy\|cvv` or reply to a line |
+| `.cards <pattern> [qty] [auto]` | Luhn lines from mask (`x` = random); `auto` fills exp/CVV |
+| `.bin` | BIN lookup via [bins.sy](https://bins.sy/) |
+| `.scrape <peer> <limit>` | Parse card lines from last *limit* channel messages (owner) |
+| `.xcrap <peer>` | Same parsing over full channel history (owner) |
+
+If `DUMP_ID` is set, group messages with 15–16 digit numbers may be enriched (bins.ws) and forwarded to that channel.
+
+---
+
+## HTTP API
+
+`Authorization: Bearer <API_TOKEN>` and `Content-Type: application/json` on all `POST /v2/*` routes.  
+`GET /health` and `GET /` are public. `GET /help` lists routes (authenticated).
+
+### `POST /v2/cards`
+
+```json
+{
+  "pattern": "411111xxxxxxxx",
+  "quantity": 3,
+  "autoGenerateMonth": true,
+  "autoGenerateCvv": true
+}
+```
+
+Optional fixed `month`, `year`, `cvv`. Same generator as `.cards`.
+
+### `POST /v2/bin`
+
+```json
+{ "bin": "411111" }
+```
+
+### `POST /v2/stripe`
+
+```json
+{
+  "number": "4111111111111111",
+  "expMonth": "12",
+  "expYear": "2028",
+  "cvc": "123",
+  "amount": 1,
+  "gateway": "breslov"
+}
+```
+
+`gateway`: `breslov` (Telegram `.st`) or `bodhicitta`. Response includes `outcome`, `message`, `brand`, `country`, `elapsedMs`.
+
+---
+
+## Render
+
+`render.yaml` defines **dumps-v2-api** (Node, `node src/server.js`, `/health`) and **dumps-v2-bot** (worker, `python -m ubb`). Set `API_TOKEN` on the web service and Telegram secrets on the worker.
+
+**Stack:** Node 22.x (no npm deps), Python 3.12 + `requirements.txt`. Do not commit real `config.yml` or sessions.
+
+Optional Flask probe: `python server.py` → `{"status":"ok"}` on `PORT`.

@@ -1,0 +1,17 @@
+{
+  "name": "dumps-v2",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Headless utilities extracted from dumps, ccchk-ub, stripechk, and card-sorcery logic",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "cli": "node src/cli.js",
+    "test": "npm run test:node && npm run test:python",
+    "test:node": "node --test test/feature-removal.test.js",
+    "test:python": "python3 -B -m unittest discover -s test -p 'test_*.py' -v"
+  }
+}

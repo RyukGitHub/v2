@@ -1,0 +1,15 @@
+# Required (my.telegram.org) — both modes
+api_id: "YOUR_API_ID"
+api_hash: "YOUR_API_HASH"
+
+# --- BotFather bot (recommended; no personal session) ---
+telegram_mode: bot
+bot_token: "YOUR_BOT_TOKEN"
+owner_id: 123456789
+
+# Optional: channel id for group card BIN forwards (-100...)
+# dump_id: -1000000000000
+
+# --- Optional userbot (your own account) ---
+# telegram_mode: userbot
+# string_session: "YOUR_STRING_SESSION"

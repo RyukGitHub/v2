@@ -1,0 +1,1 @@
+"""Command modules register via ubb.handlers.register_all."""
