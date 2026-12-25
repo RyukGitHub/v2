@@ -139,6 +139,9 @@ async def check_card(number: str, month: str, year: str, cvc: str, amount: int =
     except ValueError:
         message = charge_res.text[:500]
 
+    if charge_res.status_code >= 400:
+        message = f"HTTP {charge_res.status_code}: {message}"[:500]
+
     return {
         "outcome": _classify(charge_res.text),
         "message": message,
