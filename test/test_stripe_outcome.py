@@ -1,9 +1,22 @@
 import unittest
 
-from ubb.func.stripe import resolve_outcome
+from ubb.func.stripe import _build_charge_payload, _normalize_expiry, resolve_outcome
 
 
 class StripeOutcomeTests(unittest.TestCase):
+    def test_normalize_four_digit_year(self):
+        self.assertEqual(_normalize_expiry("08", "2027"), ("8", "27"))
+
+    def test_bodhi_charge_payload(self):
+        payload = _build_charge_payload(
+            "https://bodhicitta-vihara.com/wp-admin/admin-ajax.php",
+            {"name": "a+b", "email": "a@b.com"},
+            "tok_123",
+            1,
+        )
+        self.assertEqual(payload["formName"], "Donation")
+        self.assertEqual(payload["isCustom"], 1)
+        self.assertEqual(payload["formRedirectPostID"], 1556)
     def test_declined_without_cvc_signal(self):
         msg = "There was an error processing your payment: Your card was declined."
         self.assertEqual(resolve_outcome(msg), "declined")

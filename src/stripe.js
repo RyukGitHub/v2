@@ -9,18 +9,32 @@ function resolveGateways(env = process.env) {
   const breslovKey = env.STRIPE_PUBLISHABLE_KEY?.trim();
   const breslovUrl = env.STRIPE_CHARGE_URL?.trim();
   if (breslovKey && breslovUrl) {
+    const bodhiStyle = breslovUrl.includes('bodhicitta-vihara.com');
     gateways.breslov = {
       publishableKey: breslovKey,
       chargeUrl: breslovUrl,
       useStripeCookies: true,
-      buildCharge: ({ identity, token, amount }) => ({
-        action: 'wp_full_stripe_payment_charge',
-        formName: 'Donate',
-        fullstripe_name: identity.name,
-        fullstripe_email: identity.email,
-        fullstripe_custom_amount: amount,
-        stripeToken: token,
-      }),
+      buildCharge: ({ identity, token, amount }) => {
+        const payload = {
+          action: 'wp_full_stripe_payment_charge',
+          formName: bodhiStyle ? 'Donation' : 'Donate',
+          fullstripe_name: identity.name,
+          fullstripe_email: identity.email,
+          fullstripe_custom_amount: amount,
+          stripeToken: token,
+        };
+        if (bodhiStyle) {
+          Object.assign(payload, {
+            amount: 0,
+            isCustom: 1,
+            formDoRedirect: 1,
+            showAddress: 0,
+            sendEmailReceipt: 1,
+            formRedirectPostID: 1556,
+          });
+        }
+        return payload;
+      },
     };
   }
   const bodhiKey = env.STRIPE_BODHI_PUBLISHABLE_KEY?.trim();

@@ -42,14 +42,17 @@ def register(client, ctx):
         ok = result["outcome"] in {"ccn", "live", "valid"}
         icon = "✅" if ok else "❌"
         stamp = datetime.now(timezone.utc).isoformat()
+        amount = result.get("amount", 1)
+        cvc_check = result.get("cvc_check") or "—"
         await ctx.respond(
             event,
-            f"{icon} **Stripe $1**\n"
+            f"{icon} **Stripe ${amount}**\n"
             f"**Card** `{ccn}|{mm}|{yy}|{cvv}`\n"
             f"**Outcome** `{result['outcome']}`\n"
             f"**Message** `{result['message']}`\n"
             f"**Brand** {result.get('brand')}\n"
             f"**Country** {result.get('country')}\n"
+            f"**CVC check** `{cvc_check}`\n"
             f"**UTC** {stamp}\n"
             f"**Elapsed** {elapsed}s",
         )
