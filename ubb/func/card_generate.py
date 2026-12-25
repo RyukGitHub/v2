@@ -53,6 +53,19 @@ def _random_cvv(card_type: str) -> str:
     return str(random.randint(100, 999))
 
 
+def _random_future_expiry(max_years_ahead: int = 5) -> tuple[str, str]:
+    """Return (MM, YYYY) that is always in the current month or later.
+
+    Picks a random point between this month and ~max_years_ahead out, so a
+    generated card never carries an already-expired date.
+    """
+    now = datetime.utcnow()
+    months_ahead = random.randint(1, max_years_ahead * 12)
+    total = (now.year * 12 + (now.month - 1)) + months_ahead
+    year, month = divmod(total, 12)
+    return f"{month + 1:02d}", str(year)
+
+
 def generate_valid_cards(
     pattern: str,
     *,
@@ -71,7 +84,6 @@ def generate_valid_cards(
         return cards
 
     target_length = type_info[2][0]
-    current_year = datetime.utcnow().year
 
     for _ in range(quantity):
         skeleton = pattern
@@ -83,8 +95,9 @@ def generate_valid_cards(
 
         pan = f"{skeleton}{_luhn_check_digit(skeleton)}"
 
-        mm = f"{random.randint(1, 12):02d}" if auto_generate_month else month
-        yy = str(current_year + random.randint(0, 4)) if auto_generate_year else year
+        future_mm, future_yy = _random_future_expiry()
+        mm = future_mm if auto_generate_month else month
+        yy = future_yy if auto_generate_year else year
         cvc = _random_cvv(card_type) if auto_generate_cvv else cvv
 
         line = pan

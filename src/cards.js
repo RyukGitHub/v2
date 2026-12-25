@@ -31,6 +31,16 @@ function randomCvv(cardType) {
   return String(Math.floor(Math.random() * 900) + 100);
 }
 
+// Always returns a { mm, yyyy } in the current month or later.
+function randomFutureExpiry(maxYearsAhead = 5) {
+  const now = new Date();
+  const monthsAhead = Math.floor(Math.random() * (maxYearsAhead * 12)) + 1;
+  const total = now.getFullYear() * 12 + now.getMonth() + monthsAhead;
+  const year = Math.floor(total / 12);
+  const month = (total % 12) + 1;
+  return { mm: String(month).padStart(2, '0'), yyyy: String(year) };
+}
+
 function luhnCheckDigit(partial) {
   const arr = partial.split('').map(Number).reverse();
   let sum = 0;
@@ -72,7 +82,6 @@ export function generateValidCards({
   if (!typeInfo) return cards;
 
   const targetLength = typeInfo.lengths[0];
-  const currentYear = new Date().getFullYear();
 
   for (let i = 0; i < quantity; i++) {
     let skeleton = pattern;
@@ -86,12 +95,9 @@ export function generateValidCards({
     const checkDigit = luhnCheckDigit(skeleton);
     const pan = `${skeleton}${checkDigit}`;
 
-    const mm = autoGenerateMonth
-      ? String(Math.floor(Math.random() * 12) + 1).padStart(2, '0')
-      : month;
-    const yy = autoGenerateYear
-      ? String(currentYear + Math.floor(Math.random() * 5))
-      : year;
+    const expiry = randomFutureExpiry();
+    const mm = autoGenerateMonth ? expiry.mm : month;
+    const yy = autoGenerateYear ? expiry.yyyy : year;
     const cvc = autoGenerateCvv ? randomCvv(cardType) : cvv;
 
     let line = pan;
