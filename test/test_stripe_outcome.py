@@ -81,6 +81,37 @@ class StripeOutcomeTests(unittest.TestCase):
             "ccn",
         )
 
+    def test_bodhi_generic_decline_classified_ccn(self):
+        msg = "There was an error processing your payment: Your card was declined."
+        self.assertEqual(
+            resolve_outcome(
+                msg,
+                cvc_check="unchecked",
+                charge_message=msg,
+                legacy_generic_ccn=True,
+            ),
+            "ccn",
+        )
+
+    def test_generic_decline_with_cvc_pass_stays_declined(self):
+        msg = "There was an error processing your payment: Your card was declined."
+        self.assertEqual(
+            resolve_outcome(
+                msg,
+                cvc_check="pass",
+                charge_message=msg,
+                legacy_generic_ccn=True,
+            ),
+            "declined",
+        )
+
+    def test_legacy_ccn_off_keeps_declined(self):
+        msg = "There was an error processing your payment: Your card was declined."
+        self.assertEqual(
+            resolve_outcome(msg, cvc_check="unchecked", charge_message=msg, legacy_generic_ccn=False),
+            "declined",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
