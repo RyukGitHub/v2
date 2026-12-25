@@ -1,6 +1,5 @@
 import re
 import time
-from datetime import datetime, timezone
 
 from telethon import events
 
@@ -41,9 +40,9 @@ def register(client, ctx):
         elapsed = round(time.perf_counter() - started, 2)
         ok = result["outcome"] in {"ccn", "live", "valid"}
         icon = "✅" if ok else "❌"
-        stamp = datetime.now(timezone.utc).isoformat()
         amount = result.get("amount", 1)
         cvc_check = result.get("cvc_check") or "—"
+        client_ip = result.get("client_ip") or "—"
         await ctx.respond(
             event,
             f"{icon} **Stripe ${amount}**\n"
@@ -53,6 +52,6 @@ def register(client, ctx):
             f"**Brand** {result.get('brand')}\n"
             f"**Country** {result.get('country')}\n"
             f"**CVC check** `{cvc_check}`\n"
-            f"**UTC** {stamp}\n"
+            f"**IP** `{client_ip}`\n"
             f"**Elapsed** {elapsed}s",
         )

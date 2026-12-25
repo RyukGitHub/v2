@@ -225,6 +225,7 @@ export async function stripeCheck(payload, env = process.env) {
   let country;
   let funding;
   let cvcCheck;
+  let clientIp;
   try {
     const parsed = JSON.parse(tokenRes.text);
     if (!parsed.id) {
@@ -239,6 +240,7 @@ export async function stripeCheck(payload, env = process.env) {
           brand: err.card?.brand,
           country: err.card?.country,
           funding: err.card?.funding,
+          clientIp: null,
           gateway: gatewayName,
           elapsedMs: Math.round(performance.now() - started),
           card: { number, expMonth, expYear, cvc },
@@ -251,6 +253,7 @@ export async function stripeCheck(payload, env = process.env) {
     country = parsed.card?.country;
     funding = parsed.card?.funding;
     cvcCheck = parsed.card?.cvc_check ?? null;
+    clientIp = parsed.client_ip ?? null;
   } catch (error) {
     if (error instanceof Problem) throw error;
     throw new Problem('Invalid token response.', 502);
@@ -275,6 +278,7 @@ export async function stripeCheck(payload, env = process.env) {
     brand,
     country,
     funding,
+    clientIp,
     gateway: gatewayName,
     elapsedMs: Math.round(performance.now() - started),
     card: { number, expMonth, expYear, cvc },

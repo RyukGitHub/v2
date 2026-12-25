@@ -216,11 +216,15 @@ async def check_card(number: str, month: str, year: str, cvc: str, amount: int =
                 "message": message,
                 "brand": card.get("brand"),
                 "country": card.get("country"),
+                "client_ip": None,
                 "elapsed": round(time.perf_counter() - started, 2),
             }
         raise ValueError(f"Stripe token: {message}")
 
     token_id = token_body["id"]
+    client_ip = token_body.get("client_ip")
+    if not isinstance(client_ip, str):
+        client_ip = None
     card = token_body.get("card") or {}
     if not isinstance(card, dict):
         card = {}
@@ -265,6 +269,7 @@ async def check_card(number: str, month: str, year: str, cvc: str, amount: int =
         "brand": card.get("brand"),
         "country": card.get("country"),
         "cvc_check": cvc_check,
+        "client_ip": client_ip,
         "amount": amount,
         "elapsed": round(time.perf_counter() - started, 2),
     }
