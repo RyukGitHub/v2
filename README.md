@@ -117,7 +117,8 @@ Optional fixed `month`, `year`, `cvv`. Same generator as `.gen`.
 | `STRIPE_CHARGE_URL` | same (site’s `.../wp-admin/admin-ajax.php`) |
 | `STRIPE_DONATION_AMOUNT` | optional custom amount (default `1`) |
 | `STRIPE_FORM_NAME` | optional; defaults to `Donation` on bodhicitta-vihara.com |
-| `PROXY_URL` / `STRIPE_PROXY_URL` | optional outbound proxy for Stripe + charge calls (e.g. `http://user:pass@host:port`, `socks5://...`) to avoid datacenter-IP declines |
+| `PROXY_URL` / `STRIPE_PROXY_URL` | optional outbound proxy for the charge call (e.g. `http://user:pass@host:port`, `socks5://...`). Stripe API calls go direct since most residential proxies block `*.stripe.com` (403 after CONNECT). |
+| `STRIPE_PROXY_ALL` | set `1` to also route Stripe API calls through the proxy (only if your proxy allows Stripe) |
 | `STRIPE_BODHI_PUBLISHABLE_KEY` | optional `gateway: bodhicitta` |
 | `STRIPE_BODHI_CHARGE_URL` | optional bodhicitta charge URL |
 

@@ -94,9 +94,23 @@ export function resolveOutcome(chargeText, { cvcCheck = null, tokenErrorCode = n
 
 let proxyDispatcherPromise;
 
-async function proxyDispatcher(env) {
+// Residential proxies commonly block *.stripe.com (403 after CONNECT), so send
+// Stripe API calls direct and proxy only the gateway/charge call. Override with
+// STRIPE_PROXY_ALL=1 when the proxy allows Stripe.
+function isStripeHost(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === 'stripe.com' || host.endsWith('.stripe.com');
+  } catch {
+    return false;
+  }
+}
+
+async function proxyDispatcher(url, env) {
   const proxyUrl = env.STRIPE_PROXY_URL?.trim() || env.PROXY_URL?.trim();
   if (!proxyUrl) return undefined;
+  const allowStripe = ['1', 'true', 'yes'].includes((env.STRIPE_PROXY_ALL ?? '').trim().toLowerCase());
+  if (isStripeHost(url) && !allowStripe) return undefined;
   if (!proxyDispatcherPromise) {
     proxyDispatcherPromise = import('undici')
       .then(({ ProxyAgent }) => new ProxyAgent(proxyUrl))
@@ -122,7 +136,7 @@ async function postForm(url, data, headers, cookie, env = process.env) {
     init.body = new URLSearchParams(data);
   }
 
-  const dispatcher = await proxyDispatcher(env);
+  const dispatcher = await proxyDispatcher(url, env);
   if (dispatcher) init.dispatcher = dispatcher;
 
   const response = await fetch(url, init);
