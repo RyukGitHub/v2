@@ -92,7 +92,20 @@ export function resolveOutcome(chargeText, { cvcCheck = null, tokenErrorCode = n
   return 'declined';
 }
 
-async function postForm(url, data, headers, cookie) {
+let proxyDispatcherPromise;
+
+async function proxyDispatcher(env) {
+  const proxyUrl = env.STRIPE_PROXY_URL?.trim() || env.PROXY_URL?.trim();
+  if (!proxyUrl) return undefined;
+  if (!proxyDispatcherPromise) {
+    proxyDispatcherPromise = import('undici')
+      .then(({ ProxyAgent }) => new ProxyAgent(proxyUrl))
+      .catch(() => undefined);
+  }
+  return proxyDispatcherPromise;
+}
+
+async function postForm(url, data, headers, cookie, env = process.env) {
   const header = { ...headers };
   if (Object.keys(data).length > 0) {
     header['content-type'] = 'application/x-www-form-urlencoded';
@@ -108,6 +121,9 @@ async function postForm(url, data, headers, cookie) {
   if (Object.keys(data).length > 0) {
     init.body = new URLSearchParams(data);
   }
+
+  const dispatcher = await proxyDispatcher(env);
+  if (dispatcher) init.dispatcher = dispatcher;
 
   const response = await fetch(url, init);
   const raw = await response.text();
@@ -153,6 +169,7 @@ export async function stripeCheck(payload, env = process.env) {
     {},
     { 'user-agent': MOBILE_UA, accept: 'application/json, text/plain, */*' },
     null,
+    env,
   );
 
   let guid;
@@ -187,6 +204,7 @@ export async function stripeCheck(payload, env = process.env) {
       referer: 'https://js.stripe.com/',
     },
     null,
+    env,
   );
   let token;
   let brand;
@@ -231,8 +249,10 @@ export async function stripeCheck(payload, env = process.env) {
     {
       'user-agent': MOBILE_UA,
       accept: 'application/json, text/javascript, */*; q=0.01',
+      origin: new URL(gateway.chargeUrl).origin,
     },
     cookies,
+    env,
   );
 
   return {

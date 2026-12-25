@@ -19,6 +19,8 @@ services:
         sync: false
       - key: STRIPE_BODHI_CHARGE_URL
         sync: false
+      - key: PROXY_URL
+        sync: false
 
   # Background workers are not on all free plans — use a Python *web* service instead.
   - type: web
@@ -48,4 +50,6 @@ services:
       - key: STRIPE_PUBLISHABLE_KEY
         sync: false
       - key: STRIPE_CHARGE_URL
+        sync: false
+      - key: PROXY_URL
         sync: false
