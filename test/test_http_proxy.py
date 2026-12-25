@@ -8,7 +8,7 @@ class ProxyRoutingTests(unittest.TestCase):
     def setUp(self):
         self._saved = {
             k: os.environ.get(k)
-            for k in ("PROXY_URL", "STRIPE_PROXY_URL", "STRIPE_PROXY_ALL")
+            for k in ("PROXY_URL", "STRIPE_PROXY_URL", "STRIPE_PROXY_ALL", "STRIPE_TOKEN_VIA_PROXY")
         }
         for k in self._saved:
             os.environ.pop(k, None)
@@ -66,6 +66,14 @@ class ProxyRoutingTests(unittest.TestCase):
 
     def test_empty_session_is_noop(self):
         self.assertEqual(http._inject_session("http://u:p@host:12321", None), "http://u:p@host:12321")
+
+    def test_token_via_proxy_routes_stripe(self):
+        os.environ["PROXY_URL"] = "http://u:p@host:12321"
+        os.environ["STRIPE_TOKEN_VIA_PROXY"] = "1"
+        self.assertEqual(
+            http._proxy_for("https://api.stripe.com/v1/tokens"),
+            "http://u:p@host:12321",
+        )
 
 
 if __name__ == "__main__":

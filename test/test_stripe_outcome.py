@@ -5,6 +5,7 @@ from ubb.func.stripe import (
     _charge_retries,
     _is_bot_block,
     _normalize_expiry,
+    _token_error_implies_ccn,
     resolve_outcome,
 )
 
@@ -61,6 +62,24 @@ class StripeOutcomeTests(unittest.TestCase):
 
     def test_charge_retries_default(self):
         self.assertEqual(_charge_retries(), 3)
+
+    def test_ccn_from_embedded_decline_code(self):
+        body = '{"success":false,"msg":"declined","decline_code":"incorrect_cvc"}'
+        self.assertEqual(resolve_outcome(body), "ccn")
+
+    def test_ccn_from_token_decline_code_on_card_declined(self):
+        err = {"code": "card_declined", "decline_code": "incorrect_cvc", "message": "declined"}
+        self.assertTrue(_token_error_implies_ccn(err))
+        self.assertEqual(
+            resolve_outcome("", token_decline_code="incorrect_cvc"),
+            "ccn",
+        )
+
+    def test_wp_full_pay_security_code_message(self):
+        self.assertEqual(
+            resolve_outcome("Your card's security code is incorrect."),
+            "ccn",
+        )
 
 
 if __name__ == "__main__":

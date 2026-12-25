@@ -21,6 +21,15 @@ def proxy_enabled() -> bool:
     return _proxy_url() is not None
 
 
+def stripe_proxy_all() -> bool:
+    return os.getenv("STRIPE_PROXY_ALL", "").strip().lower() in {"1", "true", "yes"}
+
+
+def stripe_token_via_proxy() -> bool:
+    """Route Stripe fingerprint/token via PROXY_URL when the proxy allows *.stripe.com."""
+    return os.getenv("STRIPE_TOKEN_VIA_PROXY", "").strip().lower() in {"1", "true", "yes"}
+
+
 def _is_stripe_host(url: str) -> bool:
     host = (urlparse(url).hostname or "").lower()
     return any(host == h or host.endswith("." + h) for h in _STRIPE_HOSTS)
@@ -53,7 +62,7 @@ def _proxy_for(url: str, session: str | None = None) -> str | None:
     proxy = _proxy_url()
     if not proxy:
         return None
-    if _is_stripe_host(url) and os.getenv("STRIPE_PROXY_ALL", "").strip().lower() not in {"1", "true", "yes"}:
+    if _is_stripe_host(url) and not stripe_proxy_all() and not stripe_token_via_proxy():
         return None
     return _inject_session(proxy, session)
 
