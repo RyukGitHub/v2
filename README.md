@@ -119,7 +119,8 @@ Optional fixed `month`, `year`, `cvv`. Same generator as `.gen`.
 | `STRIPE_FORM_NAME` | optional; defaults to `Donation` on bodhicitta-vihara.com |
 | `PROXY_URL` / `STRIPE_PROXY_URL` | optional outbound proxy for the charge call (e.g. `http://user:pass@host:port`, `socks5://...`). Stripe API calls go direct since most residential proxies block `*.stripe.com` (403 after CONNECT). |
 | `STRIPE_PROXY_ALL` | set `1` to also route Stripe API calls through the proxy (only if your proxy allows Stripe) |
-| `STRIPE_TOKEN_VIA_PROXY` | set `1` to route fingerprint + token calls through the proxy (same sticky session as the charge). Use a proxy that allows `*.stripe.com` — IPRoyal blocks it by default. Helps CVC checks / CCN outcomes (Stripe tags `client_ip` on the token). |
+| `STRIPE_TOKEN_VIA_PROXY` | set `1` to route fingerprint + token calls through the proxy (same sticky session as the charge). **Required for CCN:** use a residential proxy that allows `*.stripe.com` — IPRoyal blocks it. With a residential token IP, Radar stops pre-blocking with `generic_decline`, the issuer checks the CVV, and wrong CVV → `incorrect_cvc` → **CCN**. |
+| `PROXY_SESSION_MODE` | sticky-session syntax per provider so each card rotates to its own exit IP: `iproyal` (default, password `_session-<id>`), `brightdata` (username `-session-<id>`), `oxylabs` (username `-sessid-<id>`), `soax` (username `-sessionid-<id>`), or `off`. |
 | `STRIPE_BODHI_PUBLISHABLE_KEY` | optional `gateway: bodhicitta` |
 | `STRIPE_BODHI_CHARGE_URL` | optional bodhicitta charge URL |
 

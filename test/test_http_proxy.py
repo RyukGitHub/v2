@@ -8,7 +8,13 @@ class ProxyRoutingTests(unittest.TestCase):
     def setUp(self):
         self._saved = {
             k: os.environ.get(k)
-            for k in ("PROXY_URL", "STRIPE_PROXY_URL", "STRIPE_PROXY_ALL", "STRIPE_TOKEN_VIA_PROXY")
+            for k in (
+            "PROXY_URL",
+            "STRIPE_PROXY_URL",
+            "STRIPE_PROXY_ALL",
+            "STRIPE_TOKEN_VIA_PROXY",
+            "PROXY_SESSION_MODE",
+        )
         }
         for k in self._saved:
             os.environ.pop(k, None)
@@ -66,6 +72,27 @@ class ProxyRoutingTests(unittest.TestCase):
 
     def test_empty_session_is_noop(self):
         self.assertEqual(http._inject_session("http://u:p@host:12321", None), "http://u:p@host:12321")
+
+    def test_brightdata_session_in_username(self):
+        os.environ["PROXY_SESSION_MODE"] = "brightdata"
+        self.assertEqual(
+            http._inject_session("http://brd-customer-c1-zone-res:pw@brd.superproxy.io:22225", "abc"),
+            "http://brd-customer-c1-zone-res-session-abc:pw@brd.superproxy.io:22225",
+        )
+
+    def test_oxylabs_session_in_username(self):
+        os.environ["PROXY_SESSION_MODE"] = "oxylabs"
+        self.assertEqual(
+            http._inject_session("http://customer-user-cc-US:pw@pr.oxylabs.io:7777", "abc"),
+            "http://customer-user-cc-US-sessid-abc:pw@pr.oxylabs.io:7777",
+        )
+
+    def test_session_mode_off_disables_injection(self):
+        os.environ["PROXY_SESSION_MODE"] = "off"
+        self.assertEqual(
+            http._inject_session("http://u:p@host:12321", "abc"),
+            "http://u:p@host:12321",
+        )
 
     def test_token_via_proxy_routes_stripe(self):
         os.environ["PROXY_URL"] = "http://u:p@host:12321"

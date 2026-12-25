@@ -35,22 +35,43 @@ def _is_stripe_host(url: str) -> bool:
     return any(host == h or host.endswith("." + h) for h in _STRIPE_HOSTS)
 
 
+def _session_mode() -> str:
+    """Sticky-session syntax for the proxy provider (PROXY_SESSION_MODE)."""
+    return os.getenv("PROXY_SESSION_MODE", "iproyal").strip().lower()
+
+
 def _inject_session(proxy: str, session: str | None) -> str:
     """Pin a proxy request to a sticky session so it reuses one exit IP.
 
-    IPRoyal-style gateways accept a `_session-<id>` suffix on the password;
-    a fresh id yields a fresh residential IP, which is how callers rotate the
-    exit IP per attempt. Returns the proxy unchanged when there is no session
-    or the URL carries no credentials.
+    Each provider encodes the sticky session differently; a fresh id yields a
+    fresh residential IP, which is how callers rotate the exit IP per attempt.
+    Returns the proxy unchanged when there is no session, the URL carries no
+    credentials, or the mode is off.
     """
     if not session:
+        return proxy
+    mode = _session_mode()
+    if mode in {"off", "none", ""}:
         return proxy
     parsed = urlparse(proxy)
     if not parsed.username or not parsed.hostname:
         return proxy
-    password = f"{parsed.password or ''}_session-{session}"
-    host = parsed.hostname
-    netloc = f"{parsed.username}:{password}@{host}"
+
+    user = parsed.username
+    password = parsed.password or ""
+    if mode == "iproyal":
+        password = f"{password}_session-{session}"
+    elif mode == "brightdata":
+        user = f"{user}-session-{session}"
+    elif mode == "oxylabs":
+        user = f"{user}-sessid-{session}"
+    elif mode == "soax":
+        user = f"{user}-sessionid-{session}"
+    else:
+        # Unknown provider: fall back to the IPRoyal password suffix.
+        password = f"{password}_session-{session}"
+
+    netloc = f"{user}:{password}@{parsed.hostname}"
     if parsed.port:
         netloc += f":{parsed.port}"
     return urlunparse(
