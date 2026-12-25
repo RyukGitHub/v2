@@ -42,7 +42,13 @@ def register(client, ctx):
         icon = "✅" if ok else "❌"
         amount = result.get("amount", 1)
         cvc_check = result.get("cvc_check") or "—"
+        proxy_ip = result.get("proxy_ip")
         client_ip = result.get("client_ip") or "—"
+        ip_line = (
+            f"**Proxy IP** `{proxy_ip}`\n"
+            if proxy_ip
+            else f"**IP (direct)** `{client_ip}`\n"
+        )
         await ctx.respond(
             event,
             f"{icon} **Stripe ${amount}**\n"
@@ -52,6 +58,6 @@ def register(client, ctx):
             f"**Brand** {result.get('brand')}\n"
             f"**Country** {result.get('country')}\n"
             f"**CVC check** `{cvc_check}`\n"
-            f"**IP** `{client_ip}`\n"
-            f"**Elapsed** {elapsed}s",
+            + ip_line
+            + f"**Elapsed** {elapsed}s",
         )

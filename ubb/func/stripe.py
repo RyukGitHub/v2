@@ -100,6 +100,22 @@ def _identity() -> dict[str, str]:
     return {"name": f"{first}+{last}", "email": f"{first}.{last}@gmail.com"}
 
 
+async def _proxy_exit_ip() -> str | None:
+    """Exit IP of the configured proxy (the IP used for the charge call).
+
+    Returns None when no proxy is set. The echo host is non-Stripe, so it is
+    routed through the proxy like the charge call.
+    """
+    if not http.proxy_enabled():
+        return None
+    try:
+        res = await http.get("https://ipv4.icanhazip.com")
+        ip = (res.text or "").strip()
+        return ip[:45] or None
+    except Exception:
+        return None
+
+
 _CCN_ERROR_CODES = frozenset({"incorrect_cvc", "invalid_cvc"})
 
 _CCN_TEXT_FRAGMENTS = (
@@ -217,6 +233,8 @@ async def check_card(number: str, month: str, year: str, cvc: str, amount: int =
                 "brand": card.get("brand"),
                 "country": card.get("country"),
                 "client_ip": None,
+                "proxy_ip": None,
+                "amount": amount,
                 "elapsed": round(time.perf_counter() - started, 2),
             }
         raise ValueError(f"Stripe token: {message}")
@@ -232,6 +250,7 @@ async def check_card(number: str, month: str, year: str, cvc: str, amount: int =
     if not isinstance(cvc_check, str):
         cvc_check = None
 
+    proxy_ip = await _proxy_exit_ip()
     charge_payload = _build_charge_payload(charge_url, identity, token_id, amount)
     charge_res = await http.post(
         charge_url,
@@ -270,6 +289,7 @@ async def check_card(number: str, month: str, year: str, cvc: str, amount: int =
         "country": card.get("country"),
         "cvc_check": cvc_check,
         "client_ip": client_ip,
+        "proxy_ip": proxy_ip,
         "amount": amount,
         "elapsed": round(time.perf_counter() - started, 2),
     }

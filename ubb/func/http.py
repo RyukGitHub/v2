@@ -17,6 +17,10 @@ def _proxy_url() -> str | None:
     return proxy or None
 
 
+def proxy_enabled() -> bool:
+    return _proxy_url() is not None
+
+
 def _is_stripe_host(url: str) -> bool:
     host = (urlparse(url).hostname or "").lower()
     return any(host == h or host.endswith("." + h) for h in _STRIPE_HOSTS)
