@@ -13,3 +13,6 @@ owner_id: 123456789
 # --- Optional userbot (your own account) ---
 # telegram_mode: userbot
 # string_session: "YOUR_STRING_SESSION"
+
+# --- Stripe (.st) — set as env vars STRIPE_PUBLISHABLE_KEY + STRIPE_CHARGE_URL ---
+# pk_live from a live WP Full Stripe donation site (old breslov key is expired)

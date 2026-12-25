@@ -4,38 +4,48 @@ import { isAllowedIssuer } from './cards.js';
 const MOBILE_UA =
   'Mozilla/5.0 (Linux; Android 15; SM-S931B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Mobile Safari/537.36';
 
-const GATEWAYS = {
-  breslov: {
-    publishableKey: 'pk_live_RhohJY61ihLIp0HRdJaZj8vj',
-    chargeUrl: 'https://www.breslov.info/wp-admin/admin-ajax.php',
-    useStripeCookies: true,
-    buildCharge: ({ identity, token, amount }) => ({
-      action: 'wp_full_stripe_payment_charge',
-      formName: 'Donate',
-      fullstripe_name: identity.name,
-      fullstripe_email: identity.email,
-      fullstripe_custom_amount: amount,
-      stripeToken: token,
-    }),
-  },
-  bodhicitta: {
-    publishableKey: 'pk_live_O3y87dwNr24VjLNOQqYBMnw7',
-    chargeUrl: 'https://bodhicitta-vihara.com/wp-admin/admin-ajax.php',
-    useStripeCookies: false,
-    buildCharge: ({ identity, token, amount }) => ({
-      action: 'wp_full_stripe_payment_charge',
-      formName: 'Donation',
-      isCustom: amount,
-      formDoRedirect: 1,
-      showAddress: 0,
-      sendEmailReceipt: 1,
-      fullstripe_name: identity.name,
-      fullstripe_email: identity.email,
-      fullstripe_custom_amount: amount,
-      stripeToken: token,
-    }),
-  },
-};
+function resolveGateways(env = process.env) {
+  const gateways = {};
+  const breslovKey = env.STRIPE_PUBLISHABLE_KEY?.trim();
+  const breslovUrl = env.STRIPE_CHARGE_URL?.trim();
+  if (breslovKey && breslovUrl) {
+    gateways.breslov = {
+      publishableKey: breslovKey,
+      chargeUrl: breslovUrl,
+      useStripeCookies: true,
+      buildCharge: ({ identity, token, amount }) => ({
+        action: 'wp_full_stripe_payment_charge',
+        formName: 'Donate',
+        fullstripe_name: identity.name,
+        fullstripe_email: identity.email,
+        fullstripe_custom_amount: amount,
+        stripeToken: token,
+      }),
+    };
+  }
+  const bodhiKey = env.STRIPE_BODHI_PUBLISHABLE_KEY?.trim();
+  const bodhiUrl = env.STRIPE_BODHI_CHARGE_URL?.trim();
+  if (bodhiKey && bodhiUrl) {
+    gateways.bodhicitta = {
+      publishableKey: bodhiKey,
+      chargeUrl: bodhiUrl,
+      useStripeCookies: false,
+      buildCharge: ({ identity, token, amount }) => ({
+        action: 'wp_full_stripe_payment_charge',
+        formName: 'Donation',
+        isCustom: amount,
+        formDoRedirect: 1,
+        showAddress: 0,
+        sendEmailReceipt: 1,
+        fullstripe_name: identity.name,
+        fullstripe_email: identity.email,
+        fullstripe_custom_amount: amount,
+        stripeToken: token,
+      }),
+    };
+  }
+  return gateways;
+}
 
 function randomIdentity() {
   const pick = len => {
@@ -84,10 +94,16 @@ async function postForm(url, data, headers, cookie) {
   return { ok: response.ok, text: raw, message };
 }
 
-export async function stripeCheck(payload) {
+export async function stripeCheck(payload, env = process.env) {
+  const gateways = resolveGateways(env);
   const gatewayName = payload.gateway ?? 'breslov';
-  const gateway = GATEWAYS[gatewayName];
-  check(gateway, 'Unknown gateway. Use breslov or bodhicitta.');
+  const gateway = gateways[gatewayName];
+  check(
+    gateway,
+    gatewayName === 'breslov'
+      ? 'Set STRIPE_PUBLISHABLE_KEY and STRIPE_CHARGE_URL (legacy site keys are expired).'
+      : 'Set STRIPE_BODHI_PUBLISHABLE_KEY and STRIPE_BODHI_CHARGE_URL, or use gateway breslov.',
+  );
 
   const number = requiredText(String(payload.number ?? ''), 'number', 19).replace(/\D/g, '');
   const expMonth = requiredText(String(payload.expMonth ?? ''), 'expMonth', 2);

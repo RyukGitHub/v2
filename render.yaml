@@ -11,6 +11,14 @@ services:
         value: "22.x"
       - key: API_TOKEN
         generateValue: true
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: STRIPE_CHARGE_URL
+        sync: false
+      - key: STRIPE_BODHI_PUBLISHABLE_KEY
+        sync: false
+      - key: STRIPE_BODHI_CHARGE_URL
+        sync: false
 
   # Background workers are not on all free plans — use a Python *web* service instead.
   - type: web
@@ -36,4 +44,8 @@ services:
       - key: DUMP_ID
         sync: false
       - key: STRING_SESSION
+        sync: false
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: STRIPE_CHARGE_URL
         sync: false

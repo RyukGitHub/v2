@@ -109,6 +109,17 @@ Optional fixed `month`, `year`, `cvv`. Same generator as `.cards`.
 
 `gateway`: `breslov` (Telegram `.st`) or `bodhicitta`. Response includes `outcome`, `message`, `brand`, `country`, `elapsedMs`.
 
+**Stripe env (required for `.st` / `/v2/stripe`):** legacy donation-site keys in old repos are **expired**. Set on Render:
+
+| Variable | Used by |
+|----------|---------|
+| `STRIPE_PUBLISHABLE_KEY` | `.st`, `gateway: breslov` |
+| `STRIPE_CHARGE_URL` | same (site’s `.../wp-admin/admin-ajax.php`) |
+| `STRIPE_BODHI_PUBLISHABLE_KEY` | optional `gateway: bodhicitta` |
+| `STRIPE_BODHI_CHARGE_URL` | optional bodhicitta charge URL |
+
+Find `pk_live_...` in the browser network tab on a live **WP Full Stripe** donation page, plus that site’s `admin-ajax.php` URL.
+
 ---
 
 ## Render
