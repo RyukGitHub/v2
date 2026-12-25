@@ -12,22 +12,19 @@ def _parse_args(raw: str) -> tuple[str, int, bool]:
         raise ValueError("Usage: .cards <pattern> [quantity] [auto]")
 
     auto = False
+    if tokens[-1].lower() == "auto":
+        auto = True
+        tokens = tokens[:-1]
+
     quantity = 1
-    pattern_parts: list[str] = []
+    if len(tokens) >= 2 and tokens[-1].isdigit():
+        qty = int(tokens[-1])
+        if qty < 1 or qty > 500:
+            raise ValueError("quantity must be 1–500")
+        quantity = qty
+        tokens = tokens[:-1]
 
-    for token in tokens:
-        lower = token.lower()
-        if lower == "auto":
-            auto = True
-            continue
-        if pattern_parts and token.isdigit() and quantity == 1 and not pattern_parts[-1].isdigit():
-            quantity = int(token)
-            if quantity < 1 or quantity > 500:
-                raise ValueError("quantity must be 1–500")
-            continue
-        pattern_parts.append(token)
-
-    pattern = "".join(pattern_parts).replace(" ", "")
+    pattern = "".join(tokens).replace(" ", "")
     if not pattern:
         raise ValueError("Missing card pattern (digits and x placeholders).")
     return pattern, quantity, auto
