@@ -1,6 +1,12 @@
 import unittest
 
-from ubb.func.stripe import _build_charge_payload, _normalize_expiry, resolve_outcome
+from ubb.func.stripe import (
+    _build_charge_payload,
+    _charge_retries,
+    _is_bot_block,
+    _normalize_expiry,
+    resolve_outcome,
+)
 
 
 class StripeOutcomeTests(unittest.TestCase):
@@ -42,6 +48,19 @@ class StripeOutcomeTests(unittest.TestCase):
             resolve_outcome('{"success": true, "msg": "payment successful"}', cvc_check="fail"),
             "live",
         )
+
+    def test_imunify360_block_is_detected(self):
+        body = '{"message": "Access denied by Imunify360 bot-protection. IPs used for automation should be whitelisted"}'
+        self.assertTrue(_is_bot_block(403, body))
+
+    def test_non_403_is_not_bot_block(self):
+        self.assertFalse(_is_bot_block(200, "Access denied by Imunify360 bot-protection"))
+
+    def test_plain_decline_is_not_bot_block(self):
+        self.assertFalse(_is_bot_block(403, "Your card was declined."))
+
+    def test_charge_retries_default(self):
+        self.assertEqual(_charge_retries(), 3)
 
 
 if __name__ == "__main__":
