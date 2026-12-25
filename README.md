@@ -60,7 +60,7 @@ Commands **edit** your own messages (legacy behavior).
 | Command | Description |
 |---------|-------------|
 | `.alive` / `.help` | Status and command list |
-| `.st` | Stripe $1 check — inline `cc\|mm\|yy\|cvv` or reply to a line |
+| `.st` | Stripe $1 check — inline `cc\|mm\|yy\|cvv` or reply to a line; send up to 10 lines to check them in parallel (each on its own proxy exit IP), with a reply streamed per card as it finishes |
 | `.gen <pattern> [qty]` | Luhn lines from mask (`x` = random); exp/CVV generated automatically |
 | `.bin` | BIN lookup via [bins.sy](https://bins.sy/) |
 | `.scrape <peer> <limit>` | Parse card lines from last *limit* channel messages (owner) |

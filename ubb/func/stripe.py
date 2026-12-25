@@ -100,16 +100,17 @@ def _identity() -> dict[str, str]:
     return {"name": f"{first}+{last}", "email": f"{first}.{last}@gmail.com"}
 
 
-async def _proxy_exit_ip() -> str | None:
+async def _proxy_exit_ip(session: str | None = None) -> str | None:
     """Exit IP of the configured proxy (the IP used for the charge call).
 
     Returns None when no proxy is set. The echo host is non-Stripe, so it is
-    routed through the proxy like the charge call.
+    routed through the proxy like the charge call. Passing the same `session`
+    as the charge makes the reported IP match the IP used for the charge.
     """
     if not http.proxy_enabled():
         return None
     try:
-        res = await http.get("https://ipv4.icanhazip.com")
+        res = await http.get("https://ipv4.icanhazip.com", session=session)
         ip = (res.text or "").strip()
         return ip[:45] or None
     except Exception:
@@ -167,7 +168,14 @@ def _stripe_api_error(payload: dict, fallback: str) -> str:
     return fallback
 
 
-async def check_card(number: str, month: str, year: str, cvc: str, amount: int = 1) -> dict[str, Any]:
+async def check_card(
+    number: str,
+    month: str,
+    year: str,
+    cvc: str,
+    amount: int = 1,
+    session: str | None = None,
+) -> dict[str, Any]:
     started = time.perf_counter()
     gateway = _gateway()
     identity = _identity()
@@ -250,7 +258,7 @@ async def check_card(number: str, month: str, year: str, cvc: str, amount: int =
     if not isinstance(cvc_check, str):
         cvc_check = None
 
-    proxy_ip = await _proxy_exit_ip()
+    proxy_ip = await _proxy_exit_ip(session)
     charge_payload = _build_charge_payload(charge_url, identity, token_id, amount)
     charge_res = await http.post(
         charge_url,
@@ -262,6 +270,7 @@ async def check_card(number: str, month: str, year: str, cvc: str, amount: int =
             "__stripe_mid": muid,
             "__stripe_sid": sid,
         },
+        session=session,
     )
     charge_json = None
     try:

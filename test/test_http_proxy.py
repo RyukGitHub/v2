@@ -43,6 +43,30 @@ class ProxyRoutingTests(unittest.TestCase):
             "http://u:p@host:12321",
         )
 
+    def test_session_pins_exit_ip(self):
+        os.environ["PROXY_URL"] = "http://u:p@host:12321"
+        self.assertEqual(
+            http._proxy_for(
+                "https://bodhicitta-vihara.com/wp-admin/admin-ajax.php",
+                session="abc123",
+            ),
+            "http://u:p_session-abc123@host:12321",
+        )
+
+    def test_distinct_sessions_yield_distinct_proxies(self):
+        os.environ["PROXY_URL"] = "http://u:p@host:12321"
+        url = "https://bodhicitta-vihara.com/wp-admin/admin-ajax.php"
+        self.assertNotEqual(
+            http._proxy_for(url, session="one"),
+            http._proxy_for(url, session="two"),
+        )
+
+    def test_session_without_credentials_is_noop(self):
+        self.assertEqual(http._inject_session("http://host:12321", "abc"), "http://host:12321")
+
+    def test_empty_session_is_noop(self):
+        self.assertEqual(http._inject_session("http://u:p@host:12321", None), "http://u:p@host:12321")
+
 
 if __name__ == "__main__":
     unittest.main()
