@@ -36,6 +36,18 @@ def _classify(text: str) -> str:
     return "declined"
 
 
+def _stripe_api_error(payload: dict, fallback: str) -> str:
+    if not isinstance(payload, dict):
+        return fallback
+    err = payload.get("error")
+    if isinstance(err, dict):
+        parts = [err.get("message"), err.get("code")]
+        text = ": ".join(p for p in parts if p)
+        if text:
+            return text
+    return fallback
+
+
 async def check_card(number: str, month: str, year: str, cvc: str, amount: int = 1) -> dict[str, Any]:
     started = time.perf_counter()
     identity = _identity()
@@ -49,8 +61,11 @@ async def check_card(number: str, month: str, year: str, cvc: str, amount: int =
             "content-type": "application/x-www-form-urlencoded",
         },
     )
-    body = fingerprint.json()
-    guid, muid, sid = body["guid"], body["muid"], body["sid"]
+    fp_body = fingerprint.json()
+    for key in ("guid", "muid", "sid"):
+        if key not in fp_body:
+            raise ValueError(f"Stripe fingerprint failed: {fingerprint.text[:200]}")
+    guid, muid, sid = fp_body["guid"], fp_body["muid"], fp_body["sid"]
 
     token_payload = {
         "guid": guid,
@@ -75,6 +90,9 @@ async def check_card(number: str, month: str, year: str, cvc: str, amount: int =
         },
     )
     token_body = token_res.json()
+    if "id" not in token_body:
+        raise ValueError(f"Stripe token: {_stripe_api_error(token_body, token_res.text[:300])}")
+
     token_id = token_body["id"]
     card = token_body.get("card", {})
 
@@ -96,7 +114,11 @@ async def check_card(number: str, month: str, year: str, cvc: str, amount: int =
         },
         cookies={"stripe_mid": muid, "stripe_sid": sid},
     )
-    message = charge_res.json().get("msg", charge_res.text)
+    try:
+        charge_json = charge_res.json()
+        message = charge_json.get("msg", charge_res.text)
+    except ValueError:
+        message = charge_res.text[:500]
 
     return {
         "outcome": _classify(charge_res.text),

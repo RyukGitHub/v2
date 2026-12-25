@@ -141,21 +141,25 @@ export async function stripeCheck(payload) {
     },
     null,
   );
-  if (!tokenRes.ok) {
-    throw new Problem('Token request failed. Verify card fields and gateway availability.', 502);
-  }
-
   let token;
   let brand;
   let country;
   let funding;
   try {
     const parsed = JSON.parse(tokenRes.text);
+    if (!parsed.id) {
+      const err = parsed.error;
+      const detail = err?.message
+        ? [err.message, err.code].filter(Boolean).join(': ')
+        : tokenRes.text.slice(0, 300);
+      throw new Problem(`Stripe token: ${detail}`, 502);
+    }
     token = parsed.id;
     brand = parsed.card?.brand;
     country = parsed.card?.country;
     funding = parsed.card?.funding;
-  } catch {
+  } catch (error) {
+    if (error instanceof Problem) throw error;
     throw new Problem('Invalid token response.', 502);
   }
 
