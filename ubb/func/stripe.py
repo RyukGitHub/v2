@@ -70,6 +70,8 @@ async def check_card(number: str, month: str, year: str, cvc: str, amount: int =
         },
     )
     fp_body = fingerprint.json()
+    if not isinstance(fp_body, dict):
+        raise ValueError(f"Stripe fingerprint failed: {fingerprint.text[:200]}")
     for key in ("guid", "muid", "sid"):
         if key not in fp_body:
             raise ValueError(f"Stripe fingerprint failed: {fingerprint.text[:200]}")
@@ -98,11 +100,15 @@ async def check_card(number: str, month: str, year: str, cvc: str, amount: int =
         },
     )
     token_body = token_res.json()
+    if not isinstance(token_body, dict):
+        raise ValueError(f"Stripe token: {token_res.text[:300]}")
     if "id" not in token_body:
         raise ValueError(f"Stripe token: {_stripe_api_error(token_body, token_res.text[:300])}")
 
     token_id = token_body["id"]
-    card = token_body.get("card", {})
+    card = token_body.get("card") or {}
+    if not isinstance(card, dict):
+        card = {}
 
     charge_payload = {
         "action": "wp_full_stripe_payment_charge",
@@ -124,7 +130,12 @@ async def check_card(number: str, month: str, year: str, cvc: str, amount: int =
     )
     try:
         charge_json = charge_res.json()
-        message = charge_json.get("msg", charge_res.text)
+        if isinstance(charge_json, dict):
+            message = charge_json.get("msg", charge_res.text)
+        elif charge_json is not None:
+            message = f"{charge_json}"
+        else:
+            message = charge_res.text[:500]
     except ValueError:
         message = charge_res.text[:500]
 

@@ -87,7 +87,12 @@ async function postForm(url, data, headers, cookie) {
   const raw = await response.text();
   let message = raw;
   try {
-    message = JSON.parse(raw).msg ?? raw;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && 'msg' in parsed) {
+      message = parsed.msg;
+    } else if (parsed !== null && parsed !== undefined) {
+      message = String(parsed);
+    }
   } catch {
     /* plain text */
   }
