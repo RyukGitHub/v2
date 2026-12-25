@@ -37,7 +37,7 @@ def register(client, ctx):
             "**Commands**\n"
             "• `.alive` — process health\n"
             "• `.st` — stripe check (reply or inline card line)\n"
-            "• `.cards <pattern> [qty] [auto]` — generate Luhn lines\n"
+            "• `.gen <pattern> [qty]` — generate Luhn lines (exp/CVV auto)\n"
             "• `.bin` — BIN metadata\n"
             "• `.scrape <peer> <limit>` — collect card lines from channel history\n"
             "• `.xcrap <peer>` — scrape full channel history",

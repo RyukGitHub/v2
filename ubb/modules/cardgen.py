@@ -6,15 +6,10 @@ from telethon import events
 from ubb.func import card_generate
 
 
-def _parse_args(raw: str) -> tuple[str, int, bool]:
+def _parse_args(raw: str) -> tuple[str, int]:
     tokens = shlex.split(raw.strip()) if raw.strip() else []
     if not tokens:
-        raise ValueError("Usage: .cards <pattern> [quantity] [auto]")
-
-    auto = False
-    if tokens[-1].lower() == "auto":
-        auto = True
-        tokens = tokens[:-1]
+        raise ValueError("Usage: .gen <pattern> [quantity]")
 
     quantity = 1
     if len(tokens) >= 2 and tokens[-1].isdigit():
@@ -27,26 +22,26 @@ def _parse_args(raw: str) -> tuple[str, int, bool]:
     pattern = "".join(tokens).replace(" ", "")
     if not pattern:
         raise ValueError("Missing card pattern (digits and x placeholders).")
-    return pattern, quantity, auto
+    return pattern, quantity
 
 
 def register(client, ctx):
-    @client.on(events.NewMessage(pattern=r"\.cards"))
+    @client.on(events.NewMessage(pattern=r"\.gen"))
     async def generate_cards(event):
         if not await ctx.allow(event):
             return
-        raw = event.message.message[len(".cards") :].strip()
+        raw = event.message.message[len(".gen") :].strip()
         try:
-            pattern, quantity, auto = _parse_args(raw)
+            pattern, quantity = _parse_args(raw)
             if not card_generate.is_valid_pattern(pattern):
                 return await ctx.respond(event, "Pattern is invalid or issuer is not supported.")
             card_type = card_generate.detect_card_type(pattern.replace("x", "0").replace("X", "0"))
             lines = card_generate.generate_valid_cards(
                 pattern,
                 quantity=quantity,
-                auto_generate_month=auto,
-                auto_generate_year=auto,
-                auto_generate_cvv=auto,
+                auto_generate_month=True,
+                auto_generate_year=True,
+                auto_generate_cvv=True,
             )
             body = (
                 f"**Type** {card_type}\n"

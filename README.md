@@ -61,7 +61,7 @@ Commands **edit** your own messages (legacy behavior).
 |---------|-------------|
 | `.alive` / `.help` | Status and command list |
 | `.st` | Stripe $1 check — inline `cc\|mm\|yy\|cvv` or reply to a line |
-| `.cards <pattern> [qty] [auto]` | Luhn lines from mask (`x` = random); `auto` fills exp/CVV |
+| `.gen <pattern> [qty]` | Luhn lines from mask (`x` = random); exp/CVV generated automatically |
 | `.bin` | BIN lookup via [bins.sy](https://bins.sy/) |
 | `.scrape <peer> <limit>` | Parse card lines from last *limit* channel messages (owner) |
 | `.xcrap <peer>` | Same parsing over full channel history (owner) |
@@ -86,7 +86,7 @@ If `DUMP_ID` is set, group messages with 15–16 digit numbers may be enriched (
 }
 ```
 
-Optional fixed `month`, `year`, `cvv`. Same generator as `.cards`.
+Optional fixed `month`, `year`, `cvv`. Same generator as `.gen`.
 
 ### `POST /v2/bin`
 

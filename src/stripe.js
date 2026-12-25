@@ -57,13 +57,25 @@ function randomIdentity() {
   return { name: `${first}+${last}`, email: `${first}.${last}@gmail.com` };
 }
 
-function classifyResponse(body) {
-  const text = String(body).toLowerCase();
-  if (text.includes('security code')) return 'ccn';
-  if (text.includes('declined')) return 'declined';
-  if (text.includes('purchase') || text.includes('funds')) return 'valid';
+const CCN_ERROR_CODES = new Set(['incorrect_cvc', 'invalid_cvc']);
+const CCN_TEXT_FRAGMENTS = [
+  'security code',
+  'incorrect_cvc',
+  'invalid_cvc',
+  'incorrect cvc',
+  'cvc_check',
+  'verification code',
+];
+
+export function resolveOutcome(chargeText, { cvcCheck = null, tokenErrorCode = null } = {}) {
+  const text = String(chargeText).toLowerCase();
   if (text.includes('true') || text.includes('payment successful')) return 'live';
-  return 'unknown';
+  if (text.includes('purchase') || text.includes('funds')) return 'valid';
+  if (tokenErrorCode && CCN_ERROR_CODES.has(tokenErrorCode)) return 'ccn';
+  if (cvcCheck === 'fail') return 'ccn';
+  if (CCN_TEXT_FRAGMENTS.some(fragment => text.includes(fragment))) return 'ccn';
+  if (text.includes('declined')) return 'declined';
+  return 'declined';
 }
 
 async function postForm(url, data, headers, cookie) {
@@ -166,6 +178,7 @@ export async function stripeCheck(payload, env = process.env) {
   let brand;
   let country;
   let funding;
+  let cvcCheck;
   try {
     const parsed = JSON.parse(tokenRes.text);
     if (!parsed.id) {
@@ -173,12 +186,25 @@ export async function stripeCheck(payload, env = process.env) {
       const detail = err?.message
         ? [err.message, err.code].filter(Boolean).join(': ')
         : tokenRes.text.slice(0, 300);
+      if (err?.code && CCN_ERROR_CODES.has(err.code)) {
+        return {
+          outcome: 'ccn',
+          message: detail,
+          brand: err.card?.brand,
+          country: err.card?.country,
+          funding: err.card?.funding,
+          gateway: gatewayName,
+          elapsedMs: Math.round(performance.now() - started),
+          card: { number, expMonth, expYear, cvc },
+        };
+      }
       throw new Problem(`Stripe token: ${detail}`, 502);
     }
     token = parsed.id;
     brand = parsed.card?.brand;
     country = parsed.card?.country;
     funding = parsed.card?.funding;
+    cvcCheck = parsed.card?.cvc_check ?? null;
   } catch (error) {
     if (error instanceof Problem) throw error;
     throw new Problem('Invalid token response.', 502);
@@ -196,7 +222,7 @@ export async function stripeCheck(payload, env = process.env) {
   );
 
   return {
-    outcome: classifyResponse(chargeRes.text),
+    outcome: resolveOutcome(chargeRes.text, { cvcCheck }),
     message: chargeRes.message,
     brand,
     country,
