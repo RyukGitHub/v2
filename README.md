@@ -138,6 +138,8 @@ Optional fixed `month`, `year`, `cvv`. Same generator as `.gen`.
 | `STRIPE_BODHI_PUBLISHABLE_KEY` | optional `gateway: bodhicitta` |
 | `STRIPE_BODHI_CHARGE_URL` | optional bodhicitta charge URL |
 
+**Before buying a proxy:** set trial `PROXY_URL` on Render (or locally), redeploy or run `python -m ubb.func.proxy_probe`, or DM the bot `.proxytest`. You want **Stripe fingerprint (via proxy)** and **api.stripe.com (via proxy)** both ✅ before paying; IPRoyal often fails those while exit IP still works.
+
 **Hosted Checkout:** paste a `checkout.stripe.com` URL (or bare `cs_live_…`) **in the same `.st` message** as the cards (or replied-to text). Flow: `init` → `payment_pages/…/confirm` → classify `payment_intent.last_payment_error` (`incorrect_cvc` → CCN, `insufficient_funds` → valid). Confirms on the same `cs_live_…` are **serialized** per session id. Without browser captcha tokens, many runs return **`challenge`** (hCaptcha). Set `STRIPE_GATEWAY=checkout` to require checkout even when the link is only in env.
 
 **Bodhicitta:** find `pk_live_...` on the donation page plus `admin-ajax.php`. Extended ajax fields apply for `bodhicitta-vihara.com`.

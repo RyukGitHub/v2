@@ -1,4 +1,4 @@
-from ubb.modules import alive, bin, cardgen, chk, scrape
+from ubb.modules import alive, bin, cardgen, chk, proxytest, scrape
 
 
 def register_all(client, ctx) -> None:
@@ -7,3 +7,4 @@ def register_all(client, ctx) -> None:
     bin.register(client, ctx)
     cardgen.register(client, ctx)
     scrape.register(client, ctx)
+    proxytest.register(client, ctx)

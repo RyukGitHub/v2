@@ -40,5 +40,6 @@ def register(client, ctx):
             "• `.gen <pattern> [qty]` — generate Luhn lines (exp/CVV auto)\n"
             "• `.bin` — BIN metadata\n"
             "• `.scrape <peer> <limit>` — collect card lines from channel history\n"
-            "• `.xcrap <peer>` — scrape full channel history",
+            "• `.xcrap <peer>` — scrape full channel history\n"
+            "• `.proxytest` — test PROXY_URL + Stripe CONNECT (trial providers)",
         )
