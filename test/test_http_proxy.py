@@ -14,6 +14,8 @@ class ProxyRoutingTests(unittest.TestCase):
             "STRIPE_PROXY_ALL",
             "STRIPE_TOKEN_VIA_PROXY",
             "PROXY_SESSION_MODE",
+            "RIMEPROXIES_COUNTRY",
+            "RIMEPROXIES_SESSION_TIME",
         )
         }
         for k in self._saved:
@@ -118,6 +120,25 @@ class ProxyRoutingTests(unittest.TestCase):
             "7ol643km1o-country-us-session-abc123def456-time-600",
             out.split("@", 1)[0],
         )
+
+    def test_rimeproxies_residential_host(self):
+        os.environ["PROXY_SESSION_MODE"] = "rimeproxies"
+        os.environ["RIMEPROXIES_SESSION_TIME"] = "1800"
+        out = http._inject_session(
+            "http://resuser:pw@geo.gw.rimeproxies.com:8080",
+            "cardabc123",
+        )
+        self.assertIn(
+            "resuser-country-us-session-cardabc123-time-1800",
+            out.split("@", 1)[0],
+        )
+        self.assertTrue(out.endswith("@geo.gw.rimeproxies.com:8080"))
+
+    def test_rimeproxies_session_time_clamped(self):
+        os.environ["PROXY_SESSION_MODE"] = "rimeproxies"
+        os.environ["RIMEPROXIES_SESSION_TIME"] = "999999"
+        out = http._inject_session("http://u:pw@geo.gw.rimeproxies.com:8080", "xyz")
+        self.assertIn("-time-600", out)
 
 
 if __name__ == "__main__":
