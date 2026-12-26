@@ -65,6 +65,24 @@ def _nonecap_page_url(cs_id: str) -> str:
     return _checkout_page_url(cs_id)
 
 
+def _nonecap_warning(solve: dict[str, Any]) -> str | None:
+    """First NoneCap advisory code (e.g. proxy_session_refused = exit IP changed/refused).
+
+    ``proxy_session_refused`` means the solve's exit IP moved or prior tokens were
+    rejected — the tell-tale sign that a rotating proxy (Budget) breaks the
+    solve-IP == submit-IP rule enterprise sitekeys enforce.
+    """
+    warnings = solve.get("warnings")
+    if not isinstance(warnings, list):
+        return None
+    codes = [
+        w.get("code")
+        for w in warnings
+        if isinstance(w, dict) and isinstance(w.get("code"), str)
+    ]
+    return ", ".join(c for c in codes if c) or None
+
+
 def _confirm_lock(checkout_session_id: str) -> asyncio.Lock:
     lock = _CHECKOUT_LOCKS.get(checkout_session_id)
     if lock is None:
@@ -658,6 +676,7 @@ async def check_card_checkout(
         outcome, message = resolve_payment_intent_outcome(pi)
         verified_challenge = False
         challenge_solve_id: str | None = None
+        solve_warning: str | None = None
         if outcome == "challenge" and nonecap.solve_enabled():
             ch_sitekey, ch_rqdata, _ = _intent_challenge_context(pi)
             sitekey, init_rqdata = extract_passive_captcha(init_body)
@@ -673,6 +692,7 @@ async def check_card_checkout(
                 )
                 if isinstance(solve.get("id"), str):
                     challenge_solve_id = solve["id"]
+                solve_warning = _nonecap_warning(solve)
                 token = solve.get("token")
                 if isinstance(token, str) and token.strip():
                     challenge_token = token.strip()
@@ -729,17 +749,20 @@ async def check_card_checkout(
             started=started,
             session=session,
         )
-        if outcome == "challenge" and nonecap.solve_enabled() and "captcha challenge failed" not in message.lower():
-            if verified_challenge:
-                result["message"] = (
-                    "hCaptcha token rejected by Stripe Radar — verify_challenge "
-                    "re-challenged instead of resolving. Token passed hCaptcha but "
-                    "Stripe did not accept it (card/IP risk). Retry or use a fresh card."
-                )
-            else:
-                result["message"] = (
-                    f"{message} (NoneCap/verify did not clear the challenge — "
-                    "check sticky proxy + STRIPE_CHECKOUT_VIA_PROXY=1.)"
-                )
+        if outcome == "challenge" and nonecap.solve_enabled():
+            if solve_warning:
+                result["message"] = f"{result.get('message') or message} [NoneCap: {solve_warning}]"
+            elif "captcha challenge failed" not in message.lower():
+                if verified_challenge:
+                    result["message"] = (
+                        "hCaptcha token rejected by Stripe Radar — verify_challenge "
+                        "re-challenged instead of resolving. Token passed hCaptcha but "
+                        "Stripe did not accept it (card/IP risk). Retry or use a fresh card."
+                    )
+                else:
+                    result["message"] = (
+                        f"{message} (NoneCap/verify did not clear the challenge — "
+                        "check sticky proxy + STRIPE_CHECKOUT_VIA_PROXY=1.)"
+                    )
         result["proxy_ip"] = await _proxy_exit_ip(session) if http.proxy_enabled() else None
         return result
