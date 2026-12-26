@@ -4,6 +4,7 @@ from ubb.func.stripe_checkout import (
     build_verify_challenge_form,
     extract_passive_captcha,
     _challenge_sitekey,
+    _expected_amount_from_init,
     _intent_challenge_context,
 )
 
@@ -67,6 +68,28 @@ class PassiveCaptchaExtractTests(unittest.TestCase):
         self.assertEqual(form["captcha_vendor_name"], "hcaptcha")
         self.assertNotIn("captcha_response", form)
         self.assertNotIn("expected_amount", form)
+
+
+class ExpectedAmountTests(unittest.TestCase):
+    def test_uses_total_summary(self):
+        self.assertEqual(
+            _expected_amount_from_init({"total_summary": {"total": 2000}}),
+            2000,
+        )
+
+    def test_adaptive_pricing_local_currency(self):
+        init = {
+            "adaptive_pricing_info": {
+                "active_presentment_currency": "inr",
+                "integration_currency": "usd",
+                "local_currency_options": [{"currency": "inr", "amount": 193221}],
+            },
+            "total_summary": {"total": 2000},
+        }
+        self.assertEqual(_expected_amount_from_init(init), 193221)
+
+    def test_fallback_default(self):
+        self.assertEqual(_expected_amount_from_init({}), 2000)
 
 
 if __name__ == "__main__":

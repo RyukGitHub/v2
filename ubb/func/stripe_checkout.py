@@ -175,6 +175,44 @@ def _expected_amount_cents() -> int:
     return 2000
 
 
+def _expected_amount_from_init(init_body: dict[str, Any]) -> int:
+    """Amount Stripe expects on confirm — read from the live session, not hardcoded.
+
+    An explicit ``STRIPE_CHECKOUT_EXPECTED_AMOUNT`` wins. Otherwise use the latest
+    invoice/total the session reports (handles adaptive pricing to a local currency
+    and invoice drift from reusing one cs_live), avoiding checkout_amount_mismatch.
+    """
+    override = os.getenv("STRIPE_CHECKOUT_EXPECTED_AMOUNT", "").strip()
+    if override.isdigit():
+        return int(override)
+
+    ap = init_body.get("adaptive_pricing_info")
+    if isinstance(ap, dict):
+        pres = ap.get("active_presentment_currency")
+        integ = ap.get("integration_currency")
+        if pres and integ and pres != integ:
+            for opt in ap.get("local_currency_options") or []:
+                if (
+                    isinstance(opt, dict)
+                    and opt.get("currency") == pres
+                    and isinstance(opt.get("amount"), int)
+                ):
+                    return opt["amount"]
+
+    for path in (("total_summary", "total"), ("invoice", "amount_due")):
+        node: Any = init_body
+        for key in path:
+            node = node.get(key) if isinstance(node, dict) else None
+        if isinstance(node, int):
+            return node
+
+    pi = init_body.get("payment_intent")
+    if isinstance(pi, dict) and isinstance(pi.get("amount"), int):
+        return pi["amount"]
+
+    return _expected_amount_cents()
+
+
 def _billing_identity() -> dict[str, str]:
     base = _identity()
     email = os.getenv("STRIPE_CHECKOUT_EMAIL", "").strip() or base["email"]
@@ -421,7 +459,7 @@ def _confirm_fields(
         "payment_method_data[guid]": guid,
         "payment_method_data[muid]": muid,
         "payment_method_data[sid]": sid,
-        "expected_amount": str(_expected_amount_cents()),
+        "expected_amount": str(_expected_amount_from_init(init_body)),
         "expected_payment_method_type": "card",
         "return_url": return_url,
         "had_webmcp_usage": "false",
@@ -619,6 +657,8 @@ async def check_card_checkout(
             user_agent=stripe_ua,
         )
         init_body = await _init_session(cs_id, pk, stripe_js_id, proxy_session, user_agent=stripe_ua)
+        amount_cents = _expected_amount_from_init(init_body)
+        display_amount = amount_cents // 100 if amount_cents >= 100 else amount_cents
         passive_token, solve_ua = await _nonecap_token(init_body, cs_id, proxy_session)
         if solve_ua:
             stripe_ua = solve_ua
