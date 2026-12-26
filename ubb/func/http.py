@@ -134,9 +134,14 @@ def _client(url: str, session: str | None = None) -> httpx.AsyncClient:
     )
 
 
-async def get(url: str, *, session: str | None = None):
+async def get(
+    url: str,
+    *,
+    session: str | None = None,
+    headers: dict | None = None,
+):
     async with _client(url, session) as client:
-        return await client.get(url)
+        return await client.get(url, headers=headers)
 
 
 async def post(
