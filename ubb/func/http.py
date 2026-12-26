@@ -38,6 +38,17 @@ def stripe_token_via_proxy() -> bool:
     return os.getenv("STRIPE_TOKEN_VIA_PROXY", "").strip().lower() in {"1", "true", "yes"}
 
 
+def checkout_stripe_via_proxy() -> bool:
+    """Route Stripe API through PROXY_URL during checkout + NoneCap (same IP as captcha solve)."""
+    if os.getenv("STRIPE_CHECKOUT_VIA_PROXY", "").strip().lower() in {"0", "false", "no"}:
+        return False
+    if not _proxy_url():
+        return False
+    if os.getenv("NONECAP_API_KEY", "").strip():
+        return True
+    return False
+
+
 def _is_stripe_host(url: str) -> bool:
     host = (urlparse(url).hostname or "").lower()
     return any(host == h or host.endswith("." + h) for h in _STRIPE_HOSTS)
@@ -91,7 +102,9 @@ def _proxy_for(url: str, session: str | None = None) -> str | None:
     proxy = _proxy_url()
     if not proxy:
         return None
-    if _is_stripe_host(url) and not stripe_proxy_all() and not stripe_token_via_proxy():
+    if _is_stripe_host(url) and not (
+        stripe_proxy_all() or stripe_token_via_proxy() or checkout_stripe_via_proxy()
+    ):
         return None
     return _inject_session(proxy, session)
 

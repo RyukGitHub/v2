@@ -24,6 +24,31 @@ from ubb.func.stripe import (
 
 _CHECKOUT_LOCKS: dict[str, asyncio.Lock] = {}
 
+_CHECKOUT_UA = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
+
+
+def _checkout_user_agent() -> str:
+    return os.getenv("STRIPE_CHECKOUT_USER_AGENT", "").strip() or _CHECKOUT_UA
+
+
+def _checkout_proxy_session(session: str | None) -> str | None:
+    if not session:
+        return None
+    if http.stripe_proxy_all() or http.stripe_token_via_proxy() or http.checkout_stripe_via_proxy():
+        return session
+    return None
+
+
+def _passive_nonecap_enabled() -> bool:
+    return os.getenv("STRIPE_CHECKOUT_PASSIVE_NONE_CAPTCHA", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+
 
 def _confirm_lock(checkout_session_id: str) -> asyncio.Lock:
     lock = _CHECKOUT_LOCKS.get(checkout_session_id)
@@ -34,7 +59,7 @@ def _confirm_lock(checkout_session_id: str) -> asyncio.Lock:
 
 def _stripe_js_headers(user_agent: str | None = None) -> dict[str, str]:
     return {
-        "user-agent": user_agent or UA,
+        "user-agent": user_agent or _checkout_user_agent(),
         "accept": "application/json",
         "content-type": "application/x-www-form-urlencoded",
         "origin": "https://js.stripe.com",
@@ -185,6 +210,11 @@ def resolve_payment_intent_outcome(pi: dict[str, Any]) -> tuple[str, str]:
     err = pi.get("last_payment_error")
     if isinstance(err, dict):
         message = str(err.get("message") or err.get("code") or "Payment failed")
+        if "captcha challenge failed" in message.lower():
+            return (
+                "challenge",
+                f"{message} (NoneCap token rejected — align Stripe IP with PROXY_URL or enable STRIPE_PROXY_ALL if IPRoyal allows Stripe.)",
+            )
         code = err.get("code")
         decline = err.get("decline_code")
         if isinstance(code, str):
@@ -228,12 +258,16 @@ def _extract_payment_intent(body: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
-async def _fingerprint(proxy_session: str | None) -> tuple[str, str, str]:
+async def _fingerprint(
+    proxy_session: str | None,
+    *,
+    user_agent: str | None = None,
+) -> tuple[str, str, str]:
     res = await http.post(
         "https://m.stripe.com/6",
         pdata={},
         headers={
-            "user-agent": UA,
+            "user-agent": user_agent or _checkout_user_agent(),
             "accept": "application/json, text/plain, */*",
             "content-type": "application/x-www-form-urlencoded",
         },
@@ -376,7 +410,11 @@ async def _nonecap_token(
     proxy_session: str | None,
 ) -> tuple[str | None, str | None]:
     """Solve passive hCaptcha when NoneCap is configured. Returns (token, user_agent)."""
-    if not nonecap.solve_enabled() or os.getenv("STRIPE_PASSIVE_CAPTCHA_TOKEN", "").strip():
+    if (
+        not nonecap.solve_enabled()
+        or not _passive_nonecap_enabled()
+        or os.getenv("STRIPE_PASSIVE_CAPTCHA_TOKEN", "").strip()
+    ):
         return None, None
     sitekey, rqdata = extract_passive_captcha(init_body)
     if not sitekey:
@@ -386,7 +424,7 @@ async def _nonecap_token(
         page_url=_checkout_page_url(cs_id),
         rqdata=rqdata,
         proxy_session=proxy_session,
-        user_agent=UA,
+        user_agent=_checkout_user_agent(),
     )
     token = solve.get("token")
     if not isinstance(token, str) or not token.strip():
@@ -508,12 +546,14 @@ async def check_card_checkout(
     amount_cents = _expected_amount_cents()
     display_amount = amount_cents // 100 if amount_cents >= 100 else amount_cents
 
-    proxy_session = _stripe_session(session)
-
-    stripe_ua: str | None = None
+    proxy_session = _checkout_proxy_session(session)
+    stripe_ua = _checkout_user_agent()
 
     async with _confirm_lock(cs_id):
-        guid, muid, sid = await _fingerprint(proxy_session)
+        guid, muid, sid = await _fingerprint(
+            proxy_session,
+            user_agent=stripe_ua,
+        )
         init_body = await _init_session(cs_id, pk, stripe_js_id, proxy_session, user_agent=stripe_ua)
         passive_token, solve_ua = await _nonecap_token(init_body, cs_id, proxy_session)
         if solve_ua:
@@ -580,7 +620,7 @@ async def check_card_checkout(
                     page_url=_checkout_page_url(cs_id),
                     rqdata=rqdata,
                     proxy_session=proxy_session,
-                    user_agent=stripe_ua or UA,
+                    user_agent=stripe_ua,
                 )
                 token = solve.get("token")
                 if isinstance(token, str) and token.strip():
