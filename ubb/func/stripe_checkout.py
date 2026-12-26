@@ -9,6 +9,7 @@ import time
 import uuid
 from typing import Any
 
+from ubb import LOGS
 from ubb.func import http
 from ubb.func import nonecap
 from ubb.func.stripe_http import raise_for_stripe_response
@@ -56,6 +57,20 @@ def _passive_nonecap_enabled() -> bool:
     }:
         return False
     return nonecap.solve_enabled()
+
+
+def _checkout_debug() -> bool:
+    """Verbose per-step diagnostics (exit IP, NoneCap status, verify verdict)."""
+    return os.getenv("STRIPE_CHECKOUT_DEBUG", "").strip().lower() in {"1", "true", "yes"}
+
+
+async def _diag_exit_ip(session: str | None, label: str) -> str | None:
+    """Log the bot's proxy exit IP at a step; used to spot mid-flow rotation."""
+    if not _checkout_debug() or not http.proxy_enabled():
+        return None
+    ip = await _proxy_exit_ip(session)
+    LOGS.info("CHECKOUT-DIAG exit-ip [%s] session=%s ip=%s", label, session, ip)
+    return ip
 
 
 def _nonecap_page_url(cs_id: str) -> str:
@@ -723,6 +738,7 @@ async def check_card_checkout(
             sitekey = ch_sitekey or sitekey
             rqdata = ch_rqdata or init_rqdata
             if sitekey:
+                ip_before = await _diag_exit_ip(proxy_session, "before-solve")
                 solve = await nonecap.solve_hcaptcha_enterprise(
                     sitekey=sitekey,
                     page_url=_nonecap_page_url(cs_id),
@@ -733,6 +749,26 @@ async def check_card_checkout(
                 if isinstance(solve.get("id"), str):
                     challenge_solve_id = solve["id"]
                 solve_warning = _nonecap_warning(solve)
+                if _checkout_debug():
+                    LOGS.info(
+                        "CHECKOUT-DIAG nonecap solve id=%s status=%s token=%s warnings=%s "
+                        "queue_ms=%s resolve_ms=%s sitekey=%s",
+                        solve.get("id"),
+                        solve.get("status"),
+                        "yes" if solve.get("token") else "no",
+                        solve_warning or "none",
+                        solve.get("queue_ms"),
+                        solve.get("resolve_ms"),
+                        sitekey,
+                    )
+                    ip_after = await _diag_exit_ip(proxy_session, "after-solve")
+                    if ip_before and ip_after and ip_before != ip_after:
+                        LOGS.warning(
+                            "CHECKOUT-DIAG PROXY ROTATED mid-solve: %s -> %s "
+                            "(Budget is rotating — NoneCap/submit IPs differ). Use Residential sticky.",
+                            ip_before,
+                            ip_after,
+                        )
                 token = solve.get("token")
                 if isinstance(token, str) and token.strip():
                     challenge_token = token.strip()
@@ -782,6 +818,28 @@ async def check_card_checkout(
         if challenge_solve_id:
             accepted = outcome != "challenge"
             await nonecap.report_feedback(challenge_solve_id, accepted=accepted)
+
+        # One-line verdict so logs say plainly WHO failed: NoneCap vs proxy vs card.
+        if _checkout_debug() and challenge_solve_id:
+            if not verified_challenge:
+                verdict = "NONECAP-SOLVE-FAILED (no usable token / verify raised)"
+            elif outcome == "challenge" and "captcha challenge failed" in message.lower():
+                verdict = (
+                    "CAPTCHA-TOKEN-REJECTED by Stripe — token solved but not accepted. "
+                    "If exit IP was stable this is token quality / IP-mismatch (rotating proxy); "
+                    "if PROXY ROTATED logged above, it's the proxy."
+                )
+            elif outcome == "challenge":
+                verdict = "STILL-CHALLENGE after verify (re-challenged)"
+            else:
+                verdict = f"CAPTCHA-PASSED — card result: {outcome} ({message[:80]})"
+            LOGS.info(
+                "CHECKOUT-DIAG verdict cs=%s pi=%s solve=%s -> %s",
+                cs_id,
+                pi.get("id"),
+                challenge_solve_id,
+                verdict,
+            )
 
         result = _checkout_result_from_pi(
             pi,

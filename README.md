@@ -127,6 +127,7 @@ Optional fixed `month`, `year`, `cvv`. Same generator as `.gen`.
 | `STRIPE_CHECKOUT_VIA_PROXY` | set `1` only if your proxy allows `*.stripe.com` (IPRoyal usually **blocks** → 403). Leave unset with IPRoyal |
 | `STRIPE_CHECKOUT_PASSIVE_NONE_CAPTCHA` | set `0` to skip pre-confirm NoneCap; default **on** when `NONECAP_API_KEY` is set |
 | `STRIPE_CHECKOUT_CAPTCHA_URL` | NoneCap page URL; default `https://checkout.stripe.com/c/pay/{cs_live}` per session |
+| `STRIPE_CHECKOUT_DEBUG` | set `1` for per-step diagnostics in logs: exit IP before/after the NoneCap solve (spots proxy rotation), NoneCap solve status/warnings, and a one-line verdict (`CAPTCHA-TOKEN-REJECTED` vs `PROXY ROTATED` vs `CAPTCHA-PASSED`) so you can tell NoneCap failure from proxy failure |
 | `STRIPE_CHECKOUT_USER_AGENT` | optional Chrome UA for checkout + captcha (defaults to desktop Chrome) |
 | `STRIPE_PX3` / `STRIPE_PXVID` | optional — PerimeterX fields from browser confirm |
 | `STRIPE_CHARGE_URL` | **bodhicitta only** — `.../wp-admin/admin-ajax.php` |
