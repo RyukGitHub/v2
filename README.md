@@ -136,6 +136,7 @@ Optional fixed `month`, `year`, `cvv`. Same generator as `.gen`.
 | `STRIPE_PROXY_ALL` | set `1` to also route Stripe API calls through the proxy (only if your proxy allows Stripe) |
 | `STRIPE_TOKEN_VIA_PROXY` | set `1` to route fingerprint + token calls through the proxy (same sticky session as the charge). **Required for CCN:** use a residential proxy that allows `*.stripe.com` — IPRoyal blocks it. With a residential token IP, Radar stops pre-blocking with `generic_decline`, the issuer checks the CVV, and wrong CVV → `incorrect_cvc` → **CCN**. |
 | `PROXY_SESSION_MODE` | sticky-session per card: `iproyal` (default), `brightdata`, `oxylabs`, `soax`, **`trueproxies`** (`-session-<id>-lifetime-600`, strips `-rotate`), **`rimeproxies`** (`-country-us-session-<id>-time-600`; optional `RIMEPROXIES_COUNTRY`, `RIMEPROXIES_SESSION_TIME`), or `off`. Hosted checkout needs sticky mode + **`STRIPE_CHECKOUT_VIA_PROXY=1`**. |
+| `BOT_SESSION_STRING` | optional bot-mode session string; set it to the value logged on first boot so redeploys reuse the session instead of re-authorizing (avoids Telegram `FloodWaitError` on `ImportBotAuthorization`) |
 | `STRIPE_BODHI_PUBLISHABLE_KEY` | optional `gateway: bodhicitta` |
 | `STRIPE_BODHI_CHARGE_URL` | optional bodhicitta charge URL |
 

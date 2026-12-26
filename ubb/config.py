@@ -26,6 +26,7 @@ class TelegramConfig:
     string_session: str | None
     bot_token: str | None
     owner_id: int | None
+    bot_session: str | None = None
 
 
 def _resolve_mode() -> str:
@@ -61,6 +62,7 @@ def load_config() -> TelegramConfig:
         owner_raw = _setting("owner_id", "OWNER_ID")
         if not token or not owner_raw:
             raise SystemExit("Bot mode requires BOT_TOKEN and OWNER_ID.")
+        bot_session = _setting("bot_session_string", "BOT_SESSION_STRING")
         return TelegramConfig(
             mode=mode,
             api_id=int(api_id),
@@ -69,6 +71,7 @@ def load_config() -> TelegramConfig:
             string_session=None,
             bot_token=str(token),
             owner_id=int(owner_raw),
+            bot_session=str(bot_session) if bot_session else None,
         )
 
     session = _setting("string_session", "STRING_SESSION")
