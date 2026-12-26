@@ -32,6 +32,26 @@ def _solve_wait_seconds() -> int:
     return _DEFAULT_WAIT
 
 
+async def report_feedback(solve_id: str, *, accepted: bool) -> None:
+    """Report a token outcome to NoneCap (free; improves solve quality). Best-effort."""
+    key = api_key()
+    if not key or not solve_id:
+        return
+    outcome = "accepted" if accepted else "rejected"
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=8.0)) as client:
+            await client.post(
+                f"{_NONECAP_BASE}/feedback",
+                json={"feedback": [{"solve_id": solve_id, "outcome": outcome}]},
+                headers={
+                    "Authorization": f"Bearer {key}",
+                    "Content-Type": "application/json",
+                },
+            )
+    except Exception:
+        pass
+
+
 async def solve_hcaptcha_enterprise(
     *,
     sitekey: str,
