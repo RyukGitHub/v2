@@ -125,7 +125,8 @@ Optional fixed `month`, `year`, `cvv`. Same generator as `.gen`.
 | `NONECAP_SOLVE_WAIT` | seconds to wait per solve, 1–90 (default `90`) |
 | `STRIPE_CHECKOUT_NONE_CAPTCHA` | set `0` to disable NoneCap even when `NONECAP_API_KEY` is set |
 | `STRIPE_CHECKOUT_VIA_PROXY` | set `1` only if your proxy allows `*.stripe.com` (IPRoyal usually **blocks** → 403). Leave unset with IPRoyal |
-| `STRIPE_CHECKOUT_PASSIVE_NONE_CAPTCHA` | set `1` to solve before confirm (extra credit); default is solve only on `verify_challenge` |
+| `STRIPE_CHECKOUT_PASSIVE_NONE_CAPTCHA` | set `0` to skip pre-confirm NoneCap; default **on** when `NONECAP_API_KEY` is set |
+| `STRIPE_CHECKOUT_CAPTCHA_URL` | NoneCap page URL, default `https://js.stripe.com` (match Stripe.js host) |
 | `STRIPE_CHECKOUT_USER_AGENT` | optional Chrome UA for checkout + captcha (defaults to desktop Chrome) |
 | `STRIPE_PX3` / `STRIPE_PXVID` | optional — PerimeterX fields from browser confirm |
 | `STRIPE_CHARGE_URL` | **bodhicitta only** — `.../wp-admin/admin-ajax.php` |
