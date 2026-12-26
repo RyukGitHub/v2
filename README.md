@@ -135,7 +135,7 @@ Optional fixed `month`, `year`, `cvv`. Same generator as `.gen`.
 | `PROXY_URL` / `STRIPE_PROXY_URL` | optional outbound proxy for the charge call (e.g. `http://user:pass@host:port`, `socks5://...`). Stripe API calls go direct since most residential proxies block `*.stripe.com` (403 after CONNECT). |
 | `STRIPE_PROXY_ALL` | set `1` to also route Stripe API calls through the proxy (only if your proxy allows Stripe) |
 | `STRIPE_TOKEN_VIA_PROXY` | set `1` to route fingerprint + token calls through the proxy (same sticky session as the charge). **Required for CCN:** use a residential proxy that allows `*.stripe.com` — IPRoyal blocks it. With a residential token IP, Radar stops pre-blocking with `generic_decline`, the issuer checks the CVV, and wrong CVV → `incorrect_cvc` → **CCN**. |
-| `PROXY_SESSION_MODE` | sticky-session per card: `iproyal` (default), `brightdata`, `oxylabs`, `soax`, **`trueproxies`** (`-session-<id>-lifetime-600`, strips `-rotate`), or `off`. TrueProxies checkout needs **`trueproxies`** + `STRIPE_CHECKOUT_VIA_PROXY=1`, not `off`. |
+| `PROXY_SESSION_MODE` | sticky-session per card: `iproyal` (default), `brightdata`, `oxylabs`, `soax`, **`trueproxies`** (`-session-<id>-lifetime-600`, strips `-rotate`), **`rimeproxies`** (`-country-us-session-<id>-time-600`; optional `RIMEPROXIES_COUNTRY`, `RIMEPROXIES_SESSION_TIME`), or `off`. Hosted checkout needs sticky mode + **`STRIPE_CHECKOUT_VIA_PROXY=1`**. |
 | `STRIPE_BODHI_PUBLISHABLE_KEY` | optional `gateway: bodhicitta` |
 | `STRIPE_BODHI_CHARGE_URL` | optional bodhicitta charge URL |
 

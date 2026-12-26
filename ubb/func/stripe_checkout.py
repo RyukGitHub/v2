@@ -225,7 +225,7 @@ def resolve_payment_intent_outcome(pi: dict[str, Any]) -> tuple[str, str]:
         if "captcha challenge failed" in message.lower():
             return (
                 "challenge",
-                f"{message} (use fresh cs_live_ link, trueproxies sticky + STRIPE_CHECKOUT_VIA_PROXY=1, or retry)",
+                f"{message} (use fresh cs_live_ link, rimeproxies/trueproxies sticky + STRIPE_CHECKOUT_VIA_PROXY=1, or retry)",
             )
         code = err.get("code")
         decline = err.get("decline_code")

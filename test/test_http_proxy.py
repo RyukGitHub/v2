@@ -108,6 +108,17 @@ class ProxyRoutingTests(unittest.TestCase):
         self.assertIn("kojdpukr7i0w-session-card01-lifetime-600", out)
         self.assertNotIn("-rotate", out.split("@", 1)[0])
 
+    def test_rimeproxies_sticky_country_session(self):
+        os.environ["PROXY_SESSION_MODE"] = "rimeproxies"
+        out = http._inject_session(
+            "http://7ol643km1o:pw@budget.gw.rimeproxies.com:6969",
+            "abc123def456",
+        )
+        self.assertIn(
+            "7ol643km1o-country-us-session-abc123def456-time-600",
+            out.split("@", 1)[0],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

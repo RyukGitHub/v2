@@ -94,6 +94,15 @@ def _inject_session(proxy: str, session: str | None) -> str:
             user = user.replace("-rotate-", "-", 1)
         lifetime = os.getenv("TRUEPROXIES_SESSION_LIFETIME", "600").strip() or "600"
         user = f"{user}-session-{session[:32]}-lifetime-{lifetime}"
+    elif mode == "rimeproxies":
+        # USERNAME-country-{cc}-session-{id}-time-{seconds} — see rimeproxies.com/docs/username-parameters
+        base = user.split("-country-", 1)[0].split("-session-", 1)[0]
+        country = os.getenv("RIMEPROXIES_COUNTRY", "us").strip().lower() or "us"
+        hold = os.getenv("RIMEPROXIES_SESSION_TIME", "600").strip() or "600"
+        sid = "".join(ch for ch in session if ch.isalnum())[:32]
+        if not sid:
+            sid = session.replace("-", "")[:32]
+        user = f"{base}-country-{country}-session-{sid}-time-{hold}"
     else:
         # Unknown provider: fall back to the IPRoyal password suffix.
         password = f"{password}_session-{session}"
