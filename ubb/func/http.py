@@ -1,5 +1,5 @@
 import os
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import quote, urlparse, urlunparse
 
 import httpx
 
@@ -36,6 +36,18 @@ def stripe_proxy_all() -> bool:
 def stripe_token_via_proxy() -> bool:
     """Route Stripe fingerprint/token via PROXY_URL when the proxy allows *.stripe.com."""
     return os.getenv("STRIPE_TOKEN_VIA_PROXY", "").strip().lower() in {"1", "true", "yes"}
+
+
+def proxy_tls_verify() -> bool:
+    """Return False when the proxy MITM requires curl -k (Decodo Site Unblocker)."""
+    if os.getenv("PROXY_TLS_INSECURE", "").strip().lower() in {"1", "true", "yes"}:
+        return False
+    proxy = _proxy_url()
+    if proxy:
+        host = (urlparse(proxy).hostname or "").lower()
+        if host == "unblock.decodo.com":
+            return False
+    return True
 
 
 def checkout_stripe_via_proxy() -> bool:
@@ -106,11 +118,24 @@ def _inject_session(proxy: str, session: str | None) -> str:
         if not sid:
             sid = session.replace("-", "")[:32]
         user = f"{base}-country-{country}-session-{sid}-time-{hold}"
+    elif mode == "decodo":
+        # Site Unblocker: username-geo-{country}-session_id-{id} (see help.decodo.com Site Unblocker)
+        base = user
+        for marker in ("-geo-", "-session_id-"):
+            if marker in base:
+                base = base.split(marker, 1)[0]
+        geo = os.getenv("DECODO_GEO", "United States").strip() or "United States"
+        sid = "".join(ch for ch in session if ch.isalnum())[:32]
+        if not sid:
+            sid = session.replace("-", "")[:32]
+        user = f"{base}-geo-{geo}-session_id-{sid}"
     else:
         # Unknown provider: fall back to the IPRoyal password suffix.
         password = f"{password}_session-{session}"
 
-    netloc = f"{user}:{password}@{parsed.hostname}"
+    user_q = quote(user, safe="-_.")
+    pass_q = quote(password, safe="")
+    netloc = f"{user_q}:{pass_q}@{parsed.hostname}"
     if parsed.port:
         netloc += f":{parsed.port}"
     return urlunparse(
@@ -134,6 +159,7 @@ def _client(url: str, session: str | None = None) -> httpx.AsyncClient:
         timeout=_TIMEOUT,
         follow_redirects=True,
         proxy=_proxy_for(url, session),
+        verify=proxy_tls_verify(),
     )
 
 

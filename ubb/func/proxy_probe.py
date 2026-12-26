@@ -25,7 +25,12 @@ class ProbeLine:
 
 
 async def _get(url: str, *, proxy: str | None) -> tuple[int, str]:
-    async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True, proxy=proxy) as client:
+    async with httpx.AsyncClient(
+        timeout=_TIMEOUT,
+        follow_redirects=True,
+        proxy=proxy,
+        verify=http.proxy_tls_verify(),
+    ) as client:
         res = await client.get(url)
         return res.status_code, (res.text or "")[:300]
 
@@ -35,7 +40,12 @@ async def _post_stripe_fp(*, proxy: str | None) -> tuple[int, str]:
         "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
         "content-type": "application/x-www-form-urlencoded",
     }
-    async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True, proxy=proxy) as client:
+    async with httpx.AsyncClient(
+        timeout=_TIMEOUT,
+        follow_redirects=True,
+        proxy=proxy,
+        verify=http.proxy_tls_verify(),
+    ) as client:
         res = await client.post(_STRIPE_FP, data={}, headers=headers)
         return res.status_code, (res.text or "")[:300]
 

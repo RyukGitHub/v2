@@ -16,6 +16,8 @@ class ProxyRoutingTests(unittest.TestCase):
             "PROXY_SESSION_MODE",
             "RIMEPROXIES_COUNTRY",
             "RIMEPROXIES_SESSION_TIME",
+            "DECODO_GEO",
+            "PROXY_TLS_INSECURE",
         )
         }
         for k in self._saved:
@@ -139,6 +141,30 @@ class ProxyRoutingTests(unittest.TestCase):
         os.environ["RIMEPROXIES_SESSION_TIME"] = "999999"
         out = http._inject_session("http://u:pw@geo.gw.rimeproxies.com:8080", "xyz")
         self.assertIn("-time-600", out)
+
+    def test_decodo_geo_and_session_in_username(self):
+        os.environ["PROXY_SESSION_MODE"] = "decodo"
+        os.environ["DECODO_GEO"] = "United States"
+        out = http._inject_session(
+            "http://U0000670316:pw@unblock.decodo.com:60000",
+            "a236f46ee93c",
+        )
+        userpart = out.split("@", 1)[0].removeprefix("http://").split(":", 1)[0]
+        self.assertIn("U0000670316-geo-United%20States-session_id-a236f46ee93c", userpart)
+
+    def test_decodo_tls_verify_auto_off(self):
+        os.environ["PROXY_URL"] = "http://u:p@unblock.decodo.com:60000"
+        self.assertFalse(http.proxy_tls_verify())
+
+    def test_decodo_strips_prior_geo_session_from_base_user(self):
+        os.environ["PROXY_SESSION_MODE"] = "decodo"
+        out = http._inject_session(
+            "http://U0000670316-geo-United%20States-session_id-old:pw@unblock.decodo.com:60000",
+            "newid",
+        )
+        userpart = out.split("@", 1)[0]
+        self.assertIn("session_id-newid", userpart)
+        self.assertNotIn("session_id-old", userpart)
 
 
 if __name__ == "__main__":
