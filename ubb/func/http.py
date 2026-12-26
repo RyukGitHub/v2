@@ -17,6 +17,14 @@ def _proxy_url() -> str | None:
     return proxy or None
 
 
+def sticky_proxy_url(session: str | None = None) -> str | None:
+    """PROXY_URL with provider-specific sticky session (e.g. IPRoyal _session- id)."""
+    proxy = _proxy_url()
+    if not proxy:
+        return None
+    return _inject_session(proxy, session)
+
+
 def proxy_enabled() -> bool:
     return _proxy_url() is not None
 

@@ -121,6 +121,9 @@ Optional fixed `month`, `year`, `cvv`. Same generator as `.gen`.
 | `STRIPE_CHECKOUT_POSTAL` / `STRIPE_CHECKOUT_COUNTRY` | checkout billing, defaults `10003` / `US` |
 | `STRIPE_API_VERSION` | checkout — default `2026-09-30.endive` (match DevTools `_stripe_version`) |
 | `STRIPE_PASSIVE_CAPTCHA_TOKEN` | optional — copy from browser `confirm` body if you get `outcome: challenge` |
+| `NONECAP_API_KEY` | optional — [NoneCap](https://nonecap.com/api-reference/) `nc_live_…`; auto-solves Enterprise hCaptcha (`rqdata` from checkout `init`) and calls `verify_challenge` |
+| `NONECAP_SOLVE_WAIT` | seconds to wait per solve, 1–90 (default `90`) |
+| `STRIPE_CHECKOUT_NONE_CAPTCHA` | set `0` to disable NoneCap even when `NONECAP_API_KEY` is set |
 | `STRIPE_PX3` / `STRIPE_PXVID` | optional — PerimeterX fields from browser confirm |
 | `STRIPE_CHARGE_URL` | **bodhicitta only** — `.../wp-admin/admin-ajax.php` |
 | `STRIPE_DONATION_AMOUNT` | bodhicitta optional custom amount (default `1`) |

@@ -59,6 +59,8 @@ services:
         value: checkout
       - key: STRIPE_CHECKOUT_SESSION_ID
         sync: false
+      - key: NONECAP_API_KEY
+        sync: false
       - key: STRIPE_CHARGE_URL
         sync: false
       - key: PROXY_URL
