@@ -8,6 +8,7 @@ from ubb.func.stripe import (
     _token_error_implies_ccn,
     resolve_outcome,
 )
+from ubb.func.stripe_checkout import resolve_payment_intent_outcome
 
 
 class StripeOutcomeTests(unittest.TestCase):
@@ -84,6 +85,30 @@ class StripeOutcomeTests(unittest.TestCase):
     def test_generic_decline_is_not_ccn(self):
         msg = "There was an error processing your payment: Your card was declined."
         self.assertEqual(resolve_outcome(msg, cvc_check="unchecked"), "declined")
+
+    def test_insufficient_funds_is_valid(self):
+        pi = {
+            "status": "requires_payment_method",
+            "last_payment_error": {
+                "code": "card_declined",
+                "decline_code": "insufficient_funds",
+                "message": "insufficient funds",
+            },
+        }
+        outcome, _ = resolve_payment_intent_outcome(pi)
+        self.assertEqual(outcome, "valid")
+
+    def test_incorrect_cvc_on_pi(self):
+        pi = {
+            "status": "requires_payment_method",
+            "last_payment_error": {
+                "code": "incorrect_cvc",
+                "decline_code": "incorrect_cvc",
+                "message": "wrong cvc",
+            },
+        }
+        outcome, _ = resolve_payment_intent_outcome(pi)
+        self.assertEqual(outcome, "ccn")
 
 
 if __name__ == "__main__":

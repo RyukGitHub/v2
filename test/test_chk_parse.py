@@ -1,6 +1,6 @@
 import unittest
 
-from ubb.func.cardparse import MAX_CARDS, extract_cards
+from ubb.func.cardparse import MAX_CARDS, extract_cards, extract_checkout_session_id, prepare_st_input
 
 
 class ExtractCardsTests(unittest.TestCase):
@@ -29,6 +29,24 @@ class ExtractCardsTests(unittest.TestCase):
 
     def test_empty_returns_nothing(self):
         self.assertEqual(extract_cards(""), [])
+
+    def test_extract_checkout_from_url(self):
+        url = (
+            "https://checkout.stripe.com/c/pay/cs_live_abc123XYZ#fragment"
+        )
+        self.assertEqual(extract_checkout_session_id(url), "cs_live_abc123XYZ")
+
+    def test_prepare_st_strips_link_before_cards(self):
+        body = (
+            "https://checkout.stripe.com/g/pay/cs_live_bgQp7yR01f0r7ZS5\n"
+            "4111111111111111|12|2027|123"
+        )
+        cs_id, cleaned = prepare_st_input(body)
+        self.assertEqual(cs_id, "cs_live_bgQp7yR01f0r7ZS5")
+        self.assertEqual(
+            extract_cards(cleaned),
+            [("4111111111111111", "12", "2027", "123")],
+        )
 
 
 if __name__ == "__main__":

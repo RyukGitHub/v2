@@ -15,15 +15,41 @@ UA = (
 )
 
 
-def _gateway() -> dict[str, str]:
+def gateway_mode() -> str:
+    """``checkout`` (Hosted Checkout / payment_pages) or ``bodhicitta`` (WP ajax)."""
+    raw = os.getenv("STRIPE_GATEWAY", "").strip().lower()
+    if raw in {"checkout", "flowstage", "payment_pages", "hosted"}:
+        return "checkout"
+    if raw in {"bodhicitta", "wp", "legacy", "donate"}:
+        return "bodhicitta"
+    if os.getenv("STRIPE_CHECKOUT_SESSION_ID", "").strip():
+        return "checkout"
+    return "bodhicitta"
+
+
+def _publishable_key() -> str:
     key = os.getenv("STRIPE_PUBLISHABLE_KEY", "").strip()
+    if not key:
+        raise ValueError("Set STRIPE_PUBLISHABLE_KEY.")
+    return key
+
+
+def _gateway() -> dict[str, str]:
+    key = _publishable_key()
+    mode = gateway_mode()
+    if mode == "checkout":
+        if not key:
+            raise ValueError(
+                "Checkout gateway: set STRIPE_PUBLISHABLE_KEY and STRIPE_CHECKOUT_SESSION_ID."
+            )
+        return {"mode": "checkout", "publishable_key": key, "charge_url": ""}
     url = os.getenv("STRIPE_CHARGE_URL", "").strip()
     if not key or not url:
         raise ValueError(
-            "Set STRIPE_PUBLISHABLE_KEY and STRIPE_CHARGE_URL. "
-            "The legacy breslov pk_live key in source is expired (api_key_expired)."
+            "Set STRIPE_PUBLISHABLE_KEY and STRIPE_CHARGE_URL, "
+            "or use Hosted Checkout (STRIPE_GATEWAY=checkout + STRIPE_CHECKOUT_SESSION_ID)."
         )
-    return {"publishable_key": key, "charge_url": url}
+    return {"mode": "bodhicitta", "publishable_key": key, "charge_url": url}
 
 
 def _normalize_expiry(month: str, year: str) -> tuple[str, str]:
@@ -278,9 +304,25 @@ async def check_card(
     cvc: str,
     amount: int = 1,
     session: str | None = None,
+    checkout_session_id: str | None = None,
 ) -> dict[str, Any]:
-    started = time.perf_counter()
+    use_checkout = bool(checkout_session_id) or gateway_mode() == "checkout"
+    if use_checkout:
+        from ubb.func import stripe_checkout
+
+        return await stripe_checkout.check_card_checkout(
+            number,
+            month,
+            year,
+            cvc,
+            publishable_key=_publishable_key(),
+            checkout_session_id=checkout_session_id,
+            session=session,
+        )
+
     gateway = _gateway()
+
+    started = time.perf_counter()
     identity = _identity()
     month, year = _normalize_expiry(month, year)
     charge_url = gateway["charge_url"]

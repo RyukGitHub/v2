@@ -1,0 +1,407 @@
+"""Stripe Hosted Checkout (payment_pages) gateway — e.g. Flowstage cs_live_ sessions."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import random
+import time
+import uuid
+from typing import Any
+
+from ubb.func import http
+from ubb.func.stripe import (
+    UA,
+    _ccn_result,
+    _identity,
+    _normalize_expiry,
+    _proxy_exit_ip,
+    _stripe_api_error,
+    _stripe_session,
+    resolve_outcome,
+)
+
+_CHECKOUT_LOCKS: dict[str, asyncio.Lock] = {}
+
+
+def _confirm_lock(checkout_session_id: str) -> asyncio.Lock:
+    lock = _CHECKOUT_LOCKS.get(checkout_session_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _CHECKOUT_LOCKS[checkout_session_id] = lock
+    return lock
+
+_STRIPE_JS_HEADERS = {
+    "user-agent": UA,
+    "accept": "application/json",
+    "content-type": "application/x-www-form-urlencoded",
+    "origin": "https://js.stripe.com",
+    "referer": "https://js.stripe.com/",
+}
+
+
+def resolve_checkout_session_id(override: str | None = None) -> str:
+    if override and override.strip():
+        return override.strip()
+    raw = os.getenv("STRIPE_CHECKOUT_SESSION_ID", "").strip()
+    if raw:
+        return raw
+    raise ValueError(
+        "Paste a checkout.stripe.com link (cs_live_…) in .st, or set STRIPE_CHECKOUT_SESSION_ID."
+    )
+
+
+def _api_version() -> str:
+    return os.getenv("STRIPE_API_VERSION", "2026-09-30.endive").strip()
+
+
+def _expected_amount_cents() -> int:
+    raw = os.getenv("STRIPE_CHECKOUT_EXPECTED_AMOUNT", "2000").strip()
+    if raw.isdigit():
+        return int(raw)
+    return 2000
+
+
+def _billing_identity() -> dict[str, str]:
+    base = _identity()
+    email = os.getenv("STRIPE_CHECKOUT_EMAIL", "").strip() or base["email"]
+    name = os.getenv("STRIPE_CHECKOUT_BILLING_NAME", "").strip() or base["name"]
+    return {"name": name, "email": email}
+
+
+def _checkout_billing_address() -> dict[str, str]:
+    return {
+        "country": os.getenv("STRIPE_CHECKOUT_COUNTRY", "US").strip() or "US",
+        "postal_code": os.getenv("STRIPE_CHECKOUT_POSTAL", "10003").strip() or "10003",
+    }
+
+
+def _flatten(prefix: str, value: Any, out: list[tuple[str, str]]) -> None:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            _flatten(f"{prefix}[{key}]", child, out)
+    elif isinstance(value, list):
+        for idx, child in enumerate(value):
+            _flatten(f"{prefix}[{idx}]", child, out)
+    else:
+        out.append((prefix, str(value)))
+
+
+def _encode_form(fields: dict[str, Any]) -> dict[str, str]:
+    pairs: list[tuple[str, str]] = []
+    for key, value in fields.items():
+        if value is None:
+            continue
+        _flatten(key, value, pairs)
+    return dict(pairs)
+
+
+def _init_fields(pk: str, stripe_js_id: str) -> dict[str, Any]:
+    return {
+        "browser_locale": os.getenv("STRIPE_CHECKOUT_LOCALE", "en-GB"),
+        "browser_timezone": os.getenv("STRIPE_CHECKOUT_TIMEZONE", "Asia/Calcutta"),
+        "elements_session_client[client_betas][0]": "checkout_guacamole",
+        "elements_session_client[client_betas][1]": "google_pay_beta_1",
+        "elements_session_client[elements_init_source]": "custom_checkout",
+        "elements_session_client[referrer_host]": "checkout.stripe.com",
+        "elements_session_client[stripe_js_id]": stripe_js_id,
+        "elements_session_client[locale]": os.getenv("STRIPE_CHECKOUT_LOCALE", "en-GB"),
+        "elements_session_client[is_aggregation_expected]": "true",
+        "elements_options_client[saved_payment_method][enable_save]": "auto",
+        "elements_options_client[saved_payment_method][enable_redisplay]": "auto",
+        "key": pk,
+        "_stripe_version": _api_version(),
+    }
+
+
+def _card_from_pm(pm: Any) -> dict[str, Any]:
+    if not isinstance(pm, dict):
+        return {}
+    card = pm.get("card")
+    return card if isinstance(card, dict) else {}
+
+
+def resolve_payment_intent_outcome(pi: dict[str, Any]) -> tuple[str, str]:
+    """Map PaymentIntent JSON to bot outcome + message."""
+    status = pi.get("status")
+    if status == "succeeded":
+        return "live", "Payment succeeded"
+
+    err = pi.get("last_payment_error")
+    if isinstance(err, dict):
+        message = str(err.get("message") or err.get("code") or "Payment failed")
+        code = err.get("code")
+        decline = err.get("decline_code")
+        if isinstance(code, str):
+            oc = resolve_outcome("", token_error_code=code, token_decline_code=decline if isinstance(decline, str) else None)
+            if oc == "ccn":
+                return "ccn", message
+        if isinstance(decline, str):
+            oc = resolve_outcome("", token_decline_code=decline)
+            if oc == "ccn":
+                return "ccn", message
+            if decline == "insufficient_funds":
+                return "valid", message
+            if decline in {"incorrect_number", "invalid_number"}:
+                return "declined", message
+        if code == "incorrect_number":
+            return "declined", message
+        if code in {"card_declined", "generic_decline"}:
+            return "declined", message
+        return "declined", message
+
+    next_action = pi.get("next_action")
+    if status == "requires_action" and isinstance(next_action, dict):
+        sdk = next_action.get("use_stripe_sdk")
+        if isinstance(sdk, dict) and sdk.get("type") == "intent_confirmation_challenge":
+            return (
+                "challenge",
+                "Checkout requires hCaptcha (set STRIPE_PASSIVE_CAPTCHA_TOKEN from browser or retry in browser).",
+            )
+        return "challenge", f"Payment requires action: {next_action.get('type')}"
+
+    if status == "requires_payment_method":
+        return "declined", "No payment method attached; previous attempt failed"
+
+    return "declined", f"PaymentIntent status: {status}"
+
+
+def _extract_payment_intent(body: dict[str, Any]) -> dict[str, Any] | None:
+    pi = body.get("payment_intent")
+    if isinstance(pi, dict):
+        return pi
+    return None
+
+
+async def _fingerprint(proxy_session: str | None) -> tuple[str, str, str]:
+    res = await http.post(
+        "https://m.stripe.com/6",
+        pdata={},
+        headers={
+            "user-agent": UA,
+            "accept": "application/json, text/plain, */*",
+            "content-type": "application/x-www-form-urlencoded",
+        },
+        session=proxy_session,
+    )
+    fp_body = res.json()
+    if not isinstance(fp_body, dict):
+        raise ValueError(f"Stripe fingerprint failed: {res.text[:200]}")
+    for key in ("guid", "muid", "sid"):
+        if key not in fp_body:
+            raise ValueError(f"Stripe fingerprint failed: {res.text[:200]}")
+    return fp_body["guid"], fp_body["muid"], fp_body["sid"]
+
+
+async def _init_session(cs_id: str, pk: str, stripe_js_id: str, proxy_session: str | None) -> dict[str, Any]:
+    url = f"https://api.stripe.com/v1/payment_pages/{cs_id}/init"
+    res = await http.post(
+        url,
+        pdata=_encode_form(_init_fields(pk, stripe_js_id)),
+        headers=_STRIPE_JS_HEADERS,
+        session=proxy_session,
+    )
+    body = res.json()
+    if not isinstance(body, dict):
+        raise ValueError(f"Checkout init failed: {res.text[:300]}")
+    if body.get("error"):
+        raise ValueError(f"Checkout init: {_stripe_api_error(body, res.text[:300])}")
+    return body
+
+
+def _confirm_fields(
+    *,
+    pk: str,
+    cs_id: str,
+    stripe_js_id: str,
+    init_body: dict[str, Any],
+    guid: str,
+    muid: str,
+    sid: str,
+    identity: dict[str, str],
+    billing: dict[str, str],
+    number: str,
+    month: str,
+    year: str,
+    cvc: str,
+) -> dict[str, Any]:
+    elements = init_body.get("elements_session") if isinstance(init_body.get("elements_session"), dict) else {}
+    elements_session_id = elements.get("session_id") or f"elements_session_{uuid.uuid4().hex[:10]}"
+    config_id = init_body.get("config_id") or elements.get("config_id") or ""
+    elements_config_id = elements.get("config_id") or config_id
+    checkout_config_id = os.getenv("STRIPE_CHECKOUT_CONFIG_ID", "").strip() or config_id
+    return_url = init_body.get("url") or init_body.get("stripe_hosted_url") or f"https://checkout.stripe.com/c/pay/{cs_id}"
+
+    fields: dict[str, Any] = {
+        "guid": guid,
+        "muid": muid,
+        "sid": sid,
+        "payment_method_data[billing_details][name]": identity["name"],
+        "payment_method_data[billing_details][address][postal_code]": billing["postal_code"],
+        "payment_method_data[billing_details][address][country]": billing["country"],
+        "payment_method_data[billing_details][email]": identity["email"],
+        "payment_method_data[type]": "card",
+        "payment_method_data[card][number]": number,
+        "payment_method_data[card][cvc]": cvc,
+        "payment_method_data[card][exp_year]": year,
+        "payment_method_data[card][exp_month]": month,
+        "payment_method_data[allow_redisplay]": "unspecified",
+        "payment_method_data[pasted_fields]": "number",
+        "payment_method_data[payment_user_agent]": "stripe.js/409dbefc85; stripe-js-v3/409dbefc85; checkout",
+        "payment_method_data[referrer]": "https://checkout.stripe.com",
+        "payment_method_data[time_on_page]": str(random.randint(40_000, 900_000)),
+        "payment_method_data[client_attribution_metadata][client_session_id]": stripe_js_id,
+        "payment_method_data[client_attribution_metadata][checkout_session_id]": cs_id,
+        "payment_method_data[client_attribution_metadata][merchant_integration_source]": "checkout",
+        "payment_method_data[client_attribution_metadata][merchant_integration_version]": "hosted_checkout",
+        "payment_method_data[client_attribution_metadata][merchant_integration_subtype]": "payment-form-element",
+        "payment_method_data[client_attribution_metadata][payment_method_selection_flow]": "automatic",
+        "payment_method_data[client_attribution_metadata][elements_session_id]": elements_session_id,
+        "payment_method_data[client_attribution_metadata][elements_session_config_id]": elements_config_id,
+        "payment_method_data[client_attribution_metadata][checkout_config_id]": checkout_config_id,
+        "payment_method_data[client_attribution_metadata][merchant_integration_additional_elements][0]": "paymentForm",
+        "payment_method_data[guid]": guid,
+        "payment_method_data[muid]": muid,
+        "payment_method_data[sid]": sid,
+        "expected_amount": str(_expected_amount_cents()),
+        "expected_payment_method_type": "card",
+        "return_url": return_url,
+        "had_webmcp_usage": "false",
+        "elements_session_client[client_betas][0]": "checkout_guacamole",
+        "elements_session_client[client_betas][1]": "google_pay_beta_1",
+        "elements_session_client[elements_init_source]": "custom_checkout",
+        "elements_session_client[referrer_host]": "checkout.stripe.com",
+        "elements_session_client[session_id]": elements_session_id,
+        "elements_session_client[stripe_js_id]": stripe_js_id,
+        "elements_session_client[locale]": os.getenv("STRIPE_CHECKOUT_LOCALE", "en-GB"),
+        "elements_session_client[is_aggregation_expected]": "true",
+        "elements_options_client[saved_payment_method][enable_save]": "auto",
+        "elements_options_client[saved_payment_method][enable_redisplay]": "auto",
+        "client_attribution_metadata[client_session_id]": stripe_js_id,
+        "client_attribution_metadata[checkout_session_id]": cs_id,
+        "client_attribution_metadata[merchant_integration_source]": "checkout",
+        "client_attribution_metadata[merchant_integration_version]": "hosted_checkout",
+        "client_attribution_metadata[payment_method_selection_flow]": "automatic",
+        "client_attribution_metadata[checkout_config_id]": checkout_config_id,
+        "client_attribution_metadata[merchant_integration_subtype]": "payment-form-element",
+        "client_attribution_metadata[elements_session_id]": elements_session_id,
+        "client_attribution_metadata[elements_session_config_id]": elements_config_id,
+        "link_brand": "link",
+        "key": pk,
+        "_stripe_version": _api_version(),
+    }
+
+    captcha = os.getenv("STRIPE_PASSIVE_CAPTCHA_TOKEN", "").strip()
+    if captcha:
+        fields["passive_captcha_token"] = captcha
+    px3 = os.getenv("STRIPE_PX3", "").strip()
+    if px3:
+        fields["px3"] = px3
+    pxvid = os.getenv("STRIPE_PXVID", "").strip()
+    if pxvid:
+        fields["pxvid"] = pxvid
+    rv = os.getenv("STRIPE_CHECKOUT_RV_TIMESTAMP", "").strip()
+    if rv:
+        fields["rv_timestamp"] = rv
+
+    return fields
+
+
+async def check_card_checkout(
+    number: str,
+    month: str,
+    year: str,
+    cvc: str,
+    *,
+    publishable_key: str,
+    checkout_session_id: str | None = None,
+    session: str | None = None,
+) -> dict[str, Any]:
+    """Confirm a Hosted Checkout session with raw card fields (one PI per cs_live session)."""
+    started = time.perf_counter()
+    month, year = _normalize_expiry(month, year)
+    cs_id = resolve_checkout_session_id(checkout_session_id)
+    pk = publishable_key
+    stripe_js_id = os.getenv("STRIPE_STRIPE_JS_ID", "").strip() or str(uuid.uuid4())
+    identity = _billing_identity()
+    billing = _checkout_billing_address()
+    amount_cents = _expected_amount_cents()
+    display_amount = amount_cents // 100 if amount_cents >= 100 else amount_cents
+
+    proxy_session = _stripe_session(session)
+
+    async with _confirm_lock(cs_id):
+        guid, muid, sid = await _fingerprint(proxy_session)
+        init_body = await _init_session(cs_id, pk, stripe_js_id, proxy_session)
+        confirm_url = f"https://api.stripe.com/v1/payment_pages/{cs_id}/confirm"
+        confirm_pdata = _encode_form(
+            _confirm_fields(
+                pk=pk,
+                cs_id=cs_id,
+                stripe_js_id=stripe_js_id,
+                init_body=init_body,
+                guid=guid,
+                muid=muid,
+                sid=sid,
+                identity=identity,
+                billing=billing,
+                number=number,
+                month=month,
+                year=year,
+                cvc=cvc,
+            )
+        )
+        confirm_res = await http.post(
+            confirm_url,
+            pdata=confirm_pdata,
+            headers=_STRIPE_JS_HEADERS,
+            session=proxy_session,
+        )
+        confirm_body = confirm_res.json()
+        if not isinstance(confirm_body, dict):
+            raise ValueError(f"Checkout confirm failed: {confirm_res.text[:300]}")
+
+        if confirm_body.get("error"):
+            err = confirm_body["error"]
+            if isinstance(err, dict) and err.get("code") in {"incorrect_cvc", "invalid_cvc"}:
+                proxy_ip = await _proxy_exit_ip(session) if http.proxy_enabled() else None
+                return _ccn_result(
+                    message=str(err.get("message") or err.get("code")),
+                    brand=None,
+                    country=None,
+                    client_ip=None,
+                    proxy_ip=proxy_ip,
+                    cvc_check=None,
+                    amount=display_amount,
+                    started=started,
+                )
+            raise ValueError(f"Checkout confirm: {_stripe_api_error(confirm_body, confirm_res.text[:300])}")
+
+        pi = _extract_payment_intent(confirm_body)
+        if pi is None:
+            raise ValueError("Checkout confirm response missing payment_intent")
+
+        outcome, message = resolve_payment_intent_outcome(pi)
+
+        pm = pi.get("payment_method") or (pi.get("last_payment_error") or {}).get("payment_method")
+        card = _card_from_pm(pm if isinstance(pm, dict) else None)
+        if not card and isinstance(pi.get("last_payment_error"), dict):
+            card = _card_from_pm(pi["last_payment_error"].get("payment_method"))
+
+        cvc_check = card.get("cvc_check") if card else None
+        if not isinstance(cvc_check, str):
+            cvc_check = None
+
+        proxy_ip = await _proxy_exit_ip(session) if http.proxy_enabled() else None
+
+        return {
+            "outcome": outcome,
+            "message": message,
+            "brand": card.get("brand") if card else None,
+            "country": card.get("country") if card else None,
+            "cvc_check": cvc_check,
+            "client_ip": None,
+            "proxy_ip": proxy_ip,
+            "amount": display_amount,
+            "elapsed": round(time.perf_counter() - started, 2),
+        }

@@ -3,6 +3,25 @@ import re
 VALID_PREFIX = ("37", "34", "4", "51", "52", "53", "54", "55", "64", "65", "6011")
 MAX_CARDS = 10
 
+_CHECKOUT_SESSION_RE = re.compile(r"(cs_(?:live|test)_[A-Za-z0-9]+)", re.IGNORECASE)
+_CHECKOUT_URL_RE = re.compile(r"https?://\S*checkout\.stripe\.com\S*", re.IGNORECASE)
+
+
+def extract_checkout_session_id(raw: str) -> str | None:
+    """First Stripe Checkout Session id (cs_live_… / cs_test_…) in text or URL."""
+    if not raw:
+        return None
+    match = _CHECKOUT_SESSION_RE.search(raw)
+    return match.group(1) if match else None
+
+
+def prepare_st_input(raw: str) -> tuple[str | None, str]:
+    """Split Hosted Checkout link from card lines so URL digits are not parsed as PAN."""
+    cs_id = extract_checkout_session_id(raw)
+    cleaned = _CHECKOUT_URL_RE.sub("", raw)
+    cleaned = _CHECKOUT_SESSION_RE.sub("", cleaned)
+    return cs_id, cleaned
+
 
 def extract_cards(raw: str) -> list[tuple[str, str, str, str]]:
     """Parse one card per non-empty line (up to MAX_CARDS).

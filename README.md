@@ -113,9 +113,17 @@ Optional fixed `month`, `year`, `cvv`. Same generator as `.gen`.
 
 | Variable | Used by |
 |----------|---------|
-| `STRIPE_PUBLISHABLE_KEY` | `.st`, `gateway: breslov` |
-| `STRIPE_CHARGE_URL` | same (site’s `.../wp-admin/admin-ajax.php`) |
-| `STRIPE_DONATION_AMOUNT` | optional custom amount (default `1`) |
+| `STRIPE_GATEWAY` | `checkout` or `bodhicitta`. If unset, **checkout** runs when `.st` includes a `cs_live_…` link or `STRIPE_CHECKOUT_SESSION_ID` is set. |
+| `STRIPE_PUBLISHABLE_KEY` | `.st` — merchant `pk_live_...` |
+| `STRIPE_CHECKOUT_SESSION_ID` | optional fallback `cs_live_…` if the link is not pasted in `.st` |
+| `STRIPE_CHECKOUT_EMAIL` | optional; if unset, each check uses a **random** `name` + `email` on the confirm payload |
+| `STRIPE_CHECKOUT_EXPECTED_AMOUNT` | checkout — cents, default `2000` ($20 Flowstage Artist) |
+| `STRIPE_CHECKOUT_POSTAL` / `STRIPE_CHECKOUT_COUNTRY` | checkout billing, defaults `10003` / `US` |
+| `STRIPE_API_VERSION` | checkout — default `2026-09-30.endive` (match DevTools `_stripe_version`) |
+| `STRIPE_PASSIVE_CAPTCHA_TOKEN` | optional — copy from browser `confirm` body if you get `outcome: challenge` |
+| `STRIPE_PX3` / `STRIPE_PXVID` | optional — PerimeterX fields from browser confirm |
+| `STRIPE_CHARGE_URL` | **bodhicitta only** — `.../wp-admin/admin-ajax.php` |
+| `STRIPE_DONATION_AMOUNT` | bodhicitta optional custom amount (default `1`) |
 | `STRIPE_FORM_NAME` | optional; defaults to `Donation` on bodhicitta-vihara.com |
 | `PROXY_URL` / `STRIPE_PROXY_URL` | optional outbound proxy for the charge call (e.g. `http://user:pass@host:port`, `socks5://...`). Stripe API calls go direct since most residential proxies block `*.stripe.com` (403 after CONNECT). |
 | `STRIPE_PROXY_ALL` | set `1` to also route Stripe API calls through the proxy (only if your proxy allows Stripe) |
@@ -124,9 +132,9 @@ Optional fixed `month`, `year`, `cvv`. Same generator as `.gen`.
 | `STRIPE_BODHI_PUBLISHABLE_KEY` | optional `gateway: bodhicitta` |
 | `STRIPE_BODHI_CHARGE_URL` | optional bodhicitta charge URL |
 
-Find `pk_live_...` in the browser network tab on a live **WP Full Stripe** donation page, plus that site’s `admin-ajax.php` URL.
+**Hosted Checkout:** paste a `checkout.stripe.com` URL (or bare `cs_live_…`) **in the same `.st` message** as the cards (or replied-to text). Flow: `init` → `payment_pages/…/confirm` → classify `payment_intent.last_payment_error` (`incorrect_cvc` → CCN, `insufficient_funds` → valid). Confirms on the same `cs_live_…` are **serialized** per session id. Without browser captcha tokens, many runs return **`challenge`** (hCaptcha). Set `STRIPE_GATEWAY=checkout` to require checkout even when the link is only in env.
 
-Bodhicitta needs the extended donation ajax fields (auto-applied when the charge URL is on `bodhicitta-vihara.com`).
+**Bodhicitta:** find `pk_live_...` on the donation page plus `admin-ajax.php`. Extended ajax fields apply for `bodhicitta-vihara.com`.
 
 ---
 

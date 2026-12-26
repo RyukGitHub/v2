@@ -13,6 +13,12 @@ services:
         generateValue: true
       - key: STRIPE_PUBLISHABLE_KEY
         sync: false
+      - key: STRIPE_GATEWAY
+        sync: false
+      - key: STRIPE_CHECKOUT_SESSION_ID
+        sync: false
+      - key: STRIPE_CHECKOUT_EMAIL
+        sync: false
       - key: STRIPE_CHARGE_URL
         sync: false
       - key: STRIPE_BODHI_PUBLISHABLE_KEY
@@ -48,6 +54,10 @@ services:
       - key: STRING_SESSION
         sync: false
       - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: STRIPE_GATEWAY
+        value: checkout
+      - key: STRIPE_CHECKOUT_SESSION_ID
         sync: false
       - key: STRIPE_CHARGE_URL
         sync: false

@@ -5,7 +5,7 @@ import uuid
 from telethon import events
 
 from ubb.func import stripe as stripe_flow
-from ubb.func.cardparse import VALID_PREFIX, extract_cards, format_result
+from ubb.func.cardparse import VALID_PREFIX, extract_cards, format_result, prepare_st_input
 
 import re
 
@@ -19,9 +19,17 @@ def register(client, ctx):
         reply = await event.get_reply_message()
         if reply and reply.message:
             body = reply.message
-        cards = extract_cards(body)
+        checkout_session_id, card_body = prepare_st_input(body)
+        cards = extract_cards(card_body)
         if not cards:
             return await ctx.respond(event, "Could not parse card fields.")
+
+        use_checkout = bool(checkout_session_id) or stripe_flow.gateway_mode() == "checkout"
+        if use_checkout and not checkout_session_id:
+            return await ctx.respond(
+                event,
+                "Hosted Checkout needs a `checkout.stripe.com` link (cs_live_…) in this message.",
+            )
 
         async def run_one(card: tuple[str, str, str, str]) -> str:
             ccn, mm, yy, cvv = card
@@ -32,7 +40,13 @@ def register(client, ctx):
             session = uuid.uuid4().hex[:12]
             try:
                 result = await stripe_flow.check_card(
-                    ccn, mm, yy, cvv, amount=1, session=session
+                    ccn,
+                    mm,
+                    yy,
+                    cvv,
+                    amount=1,
+                    session=session,
+                    checkout_session_id=checkout_session_id,
                 )
             except Exception as exc:
                 return f"❌ `{ccn}|{mm}|{yy}|{cvv}`\nCheck failed: `{exc}`"
