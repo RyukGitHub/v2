@@ -36,9 +36,14 @@ def _checkout_user_agent() -> str:
 
 
 def _checkout_proxy_session(session: str | None) -> str | None:
-    if not session:
+    if not session or not http.proxy_enabled():
         return None
-    if http.stripe_proxy_all() or http.stripe_token_via_proxy() or http.checkout_stripe_via_proxy():
+    if (
+        http.stripe_proxy_all()
+        or http.stripe_token_via_proxy()
+        or http.checkout_stripe_via_proxy()
+        or nonecap.solve_enabled()
+    ):
         return session
     return None
 
@@ -652,9 +657,9 @@ async def check_card_checkout(
             started=started,
             session=session,
         )
-        if outcome == "challenge" and nonecap.solve_enabled():
+        if outcome == "challenge" and nonecap.solve_enabled() and "captcha challenge failed" not in message.lower():
             result["message"] = (
-                f"{message} (NoneCap could not complete verify_challenge — check balance, rqdata, and proxy reachability.)"
+                f"{message} (NoneCap/verify did not clear the challenge — check sticky proxy + STRIPE_CHECKOUT_VIA_PROXY=1.)"
             )
         result["proxy_ip"] = await _proxy_exit_ip(session) if http.proxy_enabled() else None
         return result

@@ -86,6 +86,14 @@ def _inject_session(proxy: str, session: str | None) -> str:
         user = f"{user}-sessid-{session}"
     elif mode == "soax":
         user = f"{user}-sessionid-{session}"
+    elif mode == "trueproxies":
+        # Cannot combine -rotate with -session (TrueProxies refuses). Strip rotate suffix.
+        if user.endswith("-rotate"):
+            user = user[: -len("-rotate")]
+        elif "-rotate-" in user:
+            user = user.replace("-rotate-", "-", 1)
+        lifetime = os.getenv("TRUEPROXIES_SESSION_LIFETIME", "600").strip() or "600"
+        user = f"{user}-session-{session[:32]}-lifetime-{lifetime}"
     else:
         # Unknown provider: fall back to the IPRoyal password suffix.
         password = f"{password}_session-{session}"

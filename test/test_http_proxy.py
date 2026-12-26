@@ -102,6 +102,12 @@ class ProxyRoutingTests(unittest.TestCase):
             "http://u:p@host:12321",
         )
 
+    def test_trueproxies_sticky_strips_rotate(self):
+        os.environ["PROXY_SESSION_MODE"] = "trueproxies"
+        out = http._inject_session("http://kojdpukr7i0w-rotate:secret@gw.tprx.io:8080", "card01")
+        self.assertIn("kojdpukr7i0w-session-card01-lifetime-600", out)
+        self.assertNotIn("-rotate", out.split("@", 1)[0])
+
 
 if __name__ == "__main__":
     unittest.main()
