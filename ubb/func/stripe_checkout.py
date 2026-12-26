@@ -64,13 +64,38 @@ def _checkout_debug() -> bool:
     return os.getenv("STRIPE_CHECKOUT_DEBUG", "").strip().lower() in {"1", "true", "yes"}
 
 
+def _diag(msg: str, *args: Any) -> None:
+    """Emit a CHECKOUT-DIAG log line when STRIPE_CHECKOUT_DEBUG is on."""
+    if _checkout_debug():
+        LOGS.info("CHECKOUT-DIAG " + msg, *args)
+
+
+def _mask_proxy(url: str | None) -> str:
+    """Redact the password in a proxy URL for safe logging (keeps host+user)."""
+    if not url:
+        return "none"
+    try:
+        p = urlparse(url)
+        host = p.hostname or "?"
+        port = f":{p.port}" if p.port else ""
+        user = p.username or ""
+        return f"{p.scheme}://{user}:***@{host}{port}" if user else f"{p.scheme}://{host}{port}"
+    except Exception:
+        return "?"
+
+
 async def _diag_exit_ip(session: str | None, label: str) -> str | None:
-    """Log the bot's proxy exit IP at a step; used to spot mid-flow rotation."""
-    if not _checkout_debug() or not http.proxy_enabled():
+    """Log the bot's exit IP at a step (proxy or direct) to spot rotation/mismatch."""
+    if not _checkout_debug():
         return None
-    ip = await _proxy_exit_ip(session)
-    LOGS.info("CHECKOUT-DIAG exit-ip [%s] session=%s ip=%s", label, session, ip)
-    return ip
+    try:
+        res = await http.get("https://ipv4.icanhazip.com", session=session)
+        ip = (res.text or "").strip()[:45] or None
+    except Exception as exc:  # pragma: no cover - network
+        ip = f"err:{exc!s}"[:60]
+    via = "proxy" if http.proxy_enabled() else "direct"
+    LOGS.info("CHECKOUT-DIAG exit-ip [%s] via=%s session=%s ip=%s", label, via, session, ip)
+    return ip if isinstance(ip, str) and not ip.startswith("err:") else None
 
 
 def _nonecap_page_url(cs_id: str) -> str:
@@ -666,17 +691,42 @@ async def check_card_checkout(
     proxy_session = _checkout_proxy_session(session)
     stripe_ua = _checkout_user_agent()
 
+    _diag(
+        "start cs=%s proxy_enabled=%s mode=%s via_proxy=%s proxy=%s session=%s ua=%s",
+        cs_id,
+        http.proxy_enabled(),
+        os.getenv("PROXY_SESSION_MODE", "iproyal").strip() or "iproyal",
+        http.checkout_stripe_via_proxy(),
+        _mask_proxy(http.sticky_proxy_url(proxy_session)),
+        proxy_session,
+        stripe_ua[:60],
+    )
+
     async with _confirm_lock(cs_id):
         guid, muid, sid = await _fingerprint(
             proxy_session,
             user_agent=stripe_ua,
         )
+        _diag("fingerprint guid=%s muid=%s sid=%s", bool(guid), bool(muid), bool(sid))
         init_body = await _init_session(cs_id, pk, stripe_js_id, proxy_session, user_agent=stripe_ua)
         amount_cents = _expected_amount_from_init(init_body)
         display_amount = amount_cents // 100 if amount_cents >= 100 else amount_cents
+        if _checkout_debug():
+            p_sitekey, p_rqdata = extract_passive_captcha(init_body)
+            ch_key, ch_rq, _ = _intent_challenge_context(_extract_payment_intent(init_body) or {})
+            _diag(
+                "init amount=%s passive_sitekey=%s passive_rqdata=%s challenge_sitekey=%s",
+                amount_cents,
+                (p_sitekey or "none")[:12],
+                bool(p_rqdata),
+                (ch_key or "none")[:12],
+            )
         passive_token, solve_ua = await _nonecap_token(init_body, cs_id, proxy_session)
+        _diag("passive-solve token=%s ua_override=%s", bool(passive_token), bool(solve_ua))
         if solve_ua:
             stripe_ua = solve_ua
+
+        await _diag_exit_ip(proxy_session, "pre-confirm")
 
         confirm_url = f"https://api.stripe.com/v1/payment_pages/{cs_id}/confirm"
         confirm_pdata = _encode_form(
@@ -707,6 +757,16 @@ async def check_card_checkout(
         confirm_body = confirm_res.json()
         if not isinstance(confirm_body, dict):
             raise ValueError(f"Checkout confirm failed: {confirm_res.text[:300]}")
+        if _checkout_debug():
+            _err = confirm_body.get("error")
+            _pi0 = _extract_payment_intent(confirm_body)
+            _diag(
+                "confirm http=%s error=%s pi_status=%s next_action=%s",
+                confirm_res.status_code,
+                (_err.get("code") if isinstance(_err, dict) else None),
+                (_pi0.get("status") if isinstance(_pi0, dict) else None),
+                bool(isinstance(_pi0, dict) and _pi0.get("next_action")),
+            )
 
         if confirm_body.get("error"):
             err = confirm_body["error"]
@@ -737,7 +797,18 @@ async def check_card_checkout(
             sitekey, init_rqdata = extract_passive_captcha(init_body)
             sitekey = ch_sitekey or sitekey
             rqdata = ch_rqdata or init_rqdata
+            _diag(
+                "challenge-detected sitekey=%s rqdata=%s nonecap_enabled=%s",
+                (sitekey or "none")[:12],
+                bool(rqdata),
+                nonecap.solve_enabled(),
+            )
             if sitekey:
+                _diag(
+                    "nonecap request page_url=%s proxy=%s",
+                    _nonecap_page_url(cs_id),
+                    _mask_proxy(http.sticky_proxy_url(proxy_session)),
+                )
                 ip_before = await _diag_exit_ip(proxy_session, "before-solve")
                 solve = await nonecap.solve_hcaptcha_enterprise(
                     sitekey=sitekey,
@@ -787,8 +858,17 @@ async def check_card_checkout(
                         )
                         verified_challenge = True
                         outcome, message = resolve_payment_intent_outcome(pi)
+                        _diag(
+                            "verify_challenge done pi_status=%s outcome=%s msg=%s",
+                            pi.get("status"),
+                            outcome,
+                            (message or "")[:100],
+                        )
                     except ValueError as exc:
                         message = str(exc)
+                        _diag("verify_challenge raised: %s", str(exc)[:160])
+                else:
+                    _diag("nonecap no usable token (status=%s)", solve.get("status"))
             else:
                 message = (
                     "Checkout challenge missing site_key in PaymentIntent "
@@ -811,12 +891,14 @@ async def check_card_checkout(
                 if pi_polled is not None:
                     pi = pi_polled
                     outcome, message = resolve_payment_intent_outcome(pi)
-            except ValueError:
-                pass
+                _diag("poll payment_pages outcome=%s msg=%s", outcome, (message or "")[:100])
+            except ValueError as exc:
+                _diag("poll payment_pages raised: %s", str(exc)[:120])
 
         # Report the challenge-token outcome to NoneCap (free; sharpens solves).
         if challenge_solve_id:
             accepted = outcome != "challenge"
+            _diag("nonecap feedback solve=%s accepted=%s", challenge_solve_id, accepted)
             await nonecap.report_feedback(challenge_solve_id, accepted=accepted)
 
         # One-line verdict so logs say plainly WHO failed: NoneCap vs proxy vs card.
