@@ -1,6 +1,11 @@
 import unittest
 
-from ubb.func.stripe_checkout import extract_passive_captcha, _challenge_sitekey
+from ubb.func.stripe_checkout import (
+    build_verify_challenge_form,
+    extract_passive_captcha,
+    _challenge_sitekey,
+    _intent_challenge_context,
+)
 
 
 class PassiveCaptchaExtractTests(unittest.TestCase):
@@ -33,6 +38,35 @@ class PassiveCaptchaExtractTests(unittest.TestCase):
             _challenge_sitekey(pi, "fallback"),
             "bbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
         )
+
+    def test_intent_challenge_context_stripe_js(self):
+        pi = {
+            "next_action": {
+                "use_stripe_sdk": {
+                    "type": "intent_confirmation_challenge",
+                    "stripe_js": {
+                        "site_key": "cccc-cccc-cccc-cccc-cccccccccccc",
+                        "rqdata": "rqdata_blob",
+                        "verification_url": "/v1/payment_intents/pi_x/verify_challenge",
+                    },
+                }
+            }
+        }
+        sk, rd, url = _intent_challenge_context(pi)
+        self.assertEqual(sk, "cccc-cccc-cccc-cccc-cccccccccccc")
+        self.assertEqual(rd, "rqdata_blob")
+        self.assertEqual(url, "/v1/payment_intents/pi_x/verify_challenge")
+
+    def test_verify_challenge_form_fields(self):
+        form = build_verify_challenge_form(
+            client_secret="pi_secret",
+            pk="pk_live_x",
+            challenge_token="P1_token",
+        )
+        self.assertEqual(form["challenge_response_token"], "P1_token")
+        self.assertEqual(form["captcha_vendor_name"], "hcaptcha")
+        self.assertNotIn("captcha_response", form)
+        self.assertNotIn("expected_amount", form)
 
 
 if __name__ == "__main__":

@@ -63,16 +63,36 @@ def extract_passive_captcha(init_body: dict[str, Any]) -> tuple[str | None, str 
     return None, None
 
 
-def _challenge_sitekey(pi: dict[str, Any], fallback: str | None) -> str | None:
+def _intent_challenge_context(
+    pi: dict[str, Any],
+) -> tuple[str | None, str | None, str | None]:
+    """site_key, rqdata, verification_url from intent_confirmation_challenge."""
     next_action = pi.get("next_action")
-    if isinstance(next_action, dict):
-        sdk = next_action.get("use_stripe_sdk")
-        if isinstance(sdk, dict):
-            for key in ("stripe_js_site_key", "site_key", "sitekey"):
-                value = sdk.get(key)
-                if isinstance(value, str) and value.strip():
-                    return value.strip()
-    return fallback
+    if not isinstance(next_action, dict):
+        return None, None, None
+    sdk = next_action.get("use_stripe_sdk")
+    if not isinstance(sdk, dict):
+        return None, None, None
+    stripe_js = sdk.get("stripe_js")
+    if isinstance(stripe_js, dict):
+        sitekey = stripe_js.get("site_key") or stripe_js.get("sitekey")
+        rqdata = stripe_js.get("rqdata")
+        vurl = stripe_js.get("verification_url")
+        sk = sitekey.strip() if isinstance(sitekey, str) and sitekey.strip() else None
+        rd = rqdata if isinstance(rqdata, str) and rqdata.strip() else None
+        vu = vurl.strip() if isinstance(vurl, str) and vurl.strip() else None
+        if sk or rd or vu:
+            return sk, rd, vu
+    for key in ("stripe_js_site_key", "site_key", "sitekey"):
+        value = sdk.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip(), None, None
+    return None, None, None
+
+
+def _challenge_sitekey(pi: dict[str, Any], fallback: str | None) -> str | None:
+    sitekey, _, _ = _intent_challenge_context(pi)
+    return sitekey or fallback
 
 
 def resolve_checkout_session_id(override: str | None = None) -> str:
@@ -375,13 +395,32 @@ async def _nonecap_token(
     return token.strip(), ua if isinstance(ua, str) and ua.strip() else None
 
 
+def build_verify_challenge_form(
+    *,
+    client_secret: str,
+    pk: str,
+    challenge_token: str,
+    challenge_ekey: str | None = None,
+) -> dict[str, str]:
+    """Stripe ``intent_confirmation_challenge`` verify_challenge body."""
+    pdata = {
+        "client_secret": client_secret,
+        "challenge_response_token": challenge_token,
+        "captcha_vendor_name": "hcaptcha",
+        "key": pk,
+        "_stripe_version": _api_version(),
+    }
+    if challenge_ekey:
+        pdata["challenge_response_ekey"] = challenge_ekey
+    return pdata
+
+
 async def _verify_pi_challenge(
     pi: dict[str, Any],
     *,
     pk: str,
     captcha_token: str,
-    sitekey: str,
-    amount_cents: int,
+    captcha_ekey: str | None,
     proxy_session: str | None,
     user_agent: str | None,
 ) -> dict[str, Any]:
@@ -389,20 +428,17 @@ async def _verify_pi_challenge(
     client_secret = pi.get("client_secret")
     if not isinstance(pi_id, str) or not isinstance(client_secret, str):
         raise ValueError("PaymentIntent missing id or client_secret for verify_challenge")
-    currency = pi.get("currency")
-    if not isinstance(currency, str) or not currency.strip():
-        currency = "usd"
-    url = f"https://api.stripe.com/v1/payment_intents/{pi_id}/verify_challenge"
-    pdata = {
-        "captcha_response": captcha_token,
-        "captcha_vendor_name": "hcaptcha",
-        "captcha_sitekey": sitekey,
-        "expected_amount": str(amount_cents),
-        "expected_currency": currency.lower(),
-        "key": pk,
-        "_stripe_version": _api_version(),
-        "client_secret": client_secret,
-    }
+    _, _, verification_url = _intent_challenge_context(pi)
+    if verification_url and verification_url.startswith("/"):
+        url = f"https://api.stripe.com{verification_url}"
+    else:
+        url = f"https://api.stripe.com/v1/payment_intents/{pi_id}/verify_challenge"
+    pdata = build_verify_challenge_form(
+        client_secret=client_secret,
+        pk=pk,
+        challenge_token=captcha_token,
+        challenge_ekey=captcha_ekey,
+    )
     res = await http.post(
         url,
         pdata=pdata,
@@ -414,6 +450,8 @@ async def _verify_pi_challenge(
         raise ValueError(f"verify_challenge failed: {res.text[:300]}")
     if body.get("error"):
         raise ValueError(f"verify_challenge: {_stripe_api_error(body, res.text[:300])}")
+    if body.get("object") == "payment_intent":
+        return body
     updated = body.get("payment_intent")
     if isinstance(updated, dict):
         return updated
@@ -532,13 +570,11 @@ async def check_card_checkout(
 
         outcome, message = resolve_payment_intent_outcome(pi)
         if outcome == "challenge" and nonecap.solve_enabled():
-            sitekey, rqdata = extract_passive_captcha(init_body)
-            sitekey = _challenge_sitekey(pi, sitekey)
+            ch_sitekey, ch_rqdata, _ = _intent_challenge_context(pi)
+            sitekey, init_rqdata = extract_passive_captcha(init_body)
+            sitekey = ch_sitekey or sitekey
+            rqdata = ch_rqdata or init_rqdata
             if sitekey:
-                init_body = await _init_session(
-                    cs_id, pk, stripe_js_id, proxy_session, user_agent=stripe_ua
-                )
-                _, rqdata = extract_passive_captcha(init_body)
                 solve = await nonecap.solve_hcaptcha_enterprise(
                     sitekey=sitekey,
                     page_url=_checkout_page_url(cs_id),
@@ -550,13 +586,14 @@ async def check_card_checkout(
                 if isinstance(token, str) and token.strip():
                     if isinstance(solve.get("user_agent"), str):
                         stripe_ua = solve["user_agent"]
+                    ekey = solve.get("ekey")
+                    ekey_s = ekey.strip() if isinstance(ekey, str) and ekey.strip() else None
                     try:
                         pi = await _verify_pi_challenge(
                             pi,
                             pk=pk,
                             captcha_token=token.strip(),
-                            sitekey=sitekey,
-                            amount_cents=amount_cents,
+                            captcha_ekey=ekey_s,
                             proxy_session=proxy_session,
                             user_agent=stripe_ua,
                         )
