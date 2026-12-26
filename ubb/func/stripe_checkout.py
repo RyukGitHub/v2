@@ -11,6 +11,7 @@ from typing import Any
 
 from ubb.func import http
 from ubb.func import nonecap
+from ubb.func.stripe_http import raise_for_stripe_response
 from ubb.func.stripe import (
     UA,
     _ccn_result,
@@ -273,6 +274,7 @@ async def _fingerprint(
         },
         session=proxy_session,
     )
+    raise_for_stripe_response(res, "Stripe fingerprint")
     fp_body = res.json()
     if not isinstance(fp_body, dict):
         raise ValueError(f"Stripe fingerprint failed: {res.text[:200]}")
@@ -297,6 +299,7 @@ async def _init_session(
         headers=_stripe_js_headers(user_agent),
         session=proxy_session,
     )
+    raise_for_stripe_response(res, "Checkout init")
     body = res.json()
     if not isinstance(body, dict):
         raise ValueError(f"Checkout init failed: {res.text[:300]}")
@@ -483,6 +486,7 @@ async def _verify_pi_challenge(
         headers=_stripe_js_headers(user_agent),
         session=proxy_session,
     )
+    raise_for_stripe_response(res, "verify_challenge")
     body = res.json()
     if not isinstance(body, dict):
         raise ValueError(f"verify_challenge failed: {res.text[:300]}")
@@ -584,6 +588,7 @@ async def check_card_checkout(
             headers=_stripe_js_headers(stripe_ua),
             session=proxy_session,
         )
+        raise_for_stripe_response(confirm_res, "Checkout confirm")
         confirm_body = confirm_res.json()
         if not isinstance(confirm_body, dict):
             raise ValueError(f"Checkout confirm failed: {confirm_res.text[:300]}")

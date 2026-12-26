@@ -124,7 +124,7 @@ Optional fixed `month`, `year`, `cvv`. Same generator as `.gen`.
 | `NONECAP_API_KEY` | optional — [NoneCap](https://nonecap.com/api-reference/) `nc_live_…`; auto-solves Enterprise hCaptcha (`rqdata` from checkout `init`) and calls `verify_challenge` |
 | `NONECAP_SOLVE_WAIT` | seconds to wait per solve, 1–90 (default `90`) |
 | `STRIPE_CHECKOUT_NONE_CAPTCHA` | set `0` to disable NoneCap even when `NONECAP_API_KEY` is set |
-| `STRIPE_CHECKOUT_VIA_PROXY` | default **on** when `NONECAP_API_KEY` + `PROXY_URL` — routes Stripe through the same sticky IPRoyal session as NoneCap |
+| `STRIPE_CHECKOUT_VIA_PROXY` | set `1` only if your proxy allows `*.stripe.com` (IPRoyal usually **blocks** → 403). Leave unset with IPRoyal |
 | `STRIPE_CHECKOUT_PASSIVE_NONE_CAPTCHA` | set `1` to solve before confirm (extra credit); default is solve only on `verify_challenge` |
 | `STRIPE_CHECKOUT_USER_AGENT` | optional Chrome UA for checkout + captcha (defaults to desktop Chrome) |
 | `STRIPE_PX3` / `STRIPE_PXVID` | optional — PerimeterX fields from browser confirm |
